@@ -12,6 +12,8 @@ import {
 } from '../utils/cnpjValidator';
 import { db } from './db';
 
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
 // Lazy loading do módulo pdfjs-dist sob demanda
 let pdfjsLibPromise: Promise<typeof import('pdfjs-dist')> | null = null;
 
@@ -19,8 +21,8 @@ async function getPdfJs() {
   if (!pdfjsLibPromise) {
     pdfjsLibPromise = import('pdfjs-dist').then((pdfjs) => {
       try {
-        if (typeof window !== 'undefined' && !pdfjs.GlobalWorkerOptions.workerSrc) {
-          pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version || '4.10.38'}/pdf.worker.min.mjs`;
+        if (typeof window !== 'undefined') {
+          pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         }
       } catch (e) {
         console.warn('Configurando worker PDF:', e);
@@ -29,6 +31,21 @@ async function getPdfJs() {
     });
   }
   return pdfjsLibPromise;
+}
+
+export interface PdfTextToken {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+  page: number;
+}
+
+export interface PdfTextLine {
+  page: number;
+  y: number;
+  text: string;
+  tokens: PdfTextToken[];
 }
 
 const MONTH_NAMES = [
@@ -46,7 +63,52 @@ const MONTH_NAMES = [
   '12 - DEZEMBRO',
 ];
 
-export async function extractTextFromPDF(file: File): Promise<{ text: string; pageCount: number }> {
+/**
+ * Converte strings monetárias em formato brasileiro (1.500,00 / 1500,00) ou internacional (1,500.00 / 1500.00)
+ */
+export function parseMonetaryValue(raw: string): number | null {
+  if (!raw) return null;
+  let cleaned = raw
+    .replace(/R\$\s*/gi, '')
+    .replace(/[\u00A0\s]+/g, '')
+    .replace(/[^\d.,]/g, '');
+
+  if (!cleaned || !/\d/.test(cleaned)) return null;
+
+  // Remove pontos ou vírgulas soltos no início/fim
+  cleaned = cleaned.replace(/^[.,]+|[.,]+$/g, '');
+  if (!cleaned) return null;
+
+  const lastComma = cleaned.lastIndexOf(',');
+  const lastDot = cleaned.lastIndexOf('.');
+
+  let normalized = cleaned;
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) {
+      // Formato brasileiro: 1.500,00
+      normalized = cleaned.replace(/\./g, '').replace(',', '.');
+    } else {
+      // Formato americano: 1,500.00
+      normalized = cleaned.replace(/,/g, '');
+    }
+  } else if (lastComma !== -1) {
+    // Apenas vírgula: 1500,00 ou 800,50
+    normalized = cleaned.replace(',', '.');
+  } else if (lastDot !== -1) {
+    // Apenas ponto: verifica se é separador de milhar (ex: 1.500 ou 12.000) ou decimal (ex: 800.00)
+    if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+      normalized = cleaned.replace(/\./g, '');
+    }
+  }
+
+  const num = parseFloat(normalized);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return num;
+}
+
+export async function extractTextFromPDF(
+  file: File
+): Promise<{ text: string; pageCount: number; lines: PdfTextLine[] }> {
   try {
     const pdfjsLib = await getPdfJs();
     const arrayBuffer = await file.arrayBuffer();
@@ -54,17 +116,73 @@ export async function extractTextFromPDF(file: File): Promise<{ text: string; pa
     const pdfDoc = await loadingTask.promise;
     const pageCount = pdfDoc.numPages;
 
-    let fullText = '';
+    const allLines: PdfTextLine[] = [];
+    const pageTexts: string[] = [];
+
     for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
       const page = await pdfDoc.getPage(pageNum);
       const textContent = await page.getTextContent();
-      const pageStrings = textContent.items
-        .map((item: any) => item.str || '')
-        .filter((str: string) => str.trim().length > 0);
-      fullText += pageStrings.join(' ') + '\n';
+
+      const tokens: PdfTextToken[] = [];
+      for (const rawItem of textContent.items as any[]) {
+        const str = typeof rawItem?.str === 'string' ? rawItem.str.trim() : '';
+        if (!str) continue;
+        const transform = Array.isArray(rawItem.transform) ? rawItem.transform : [1, 0, 0, 1, 0, 0];
+        tokens.push({
+          str,
+          x: Number(transform[4]) || 0,
+          y: Number(transform[5]) || 0,
+          width: Number(rawItem.width) || 0,
+          page: pageNum,
+        });
+      }
+
+      // Agrupa tokens por linha visual usando tolerância vertical (Y)
+      const lineGroups: PdfTextLine[] = [];
+      for (const token of tokens) {
+        let group = lineGroups.find((g) => Math.abs(g.y - token.y) <= 4.5);
+        if (!group) {
+          group = { page: pageNum, y: token.y, text: '', tokens: [] };
+          lineGroups.push(group);
+        }
+        group.tokens.push(token);
+      }
+
+      // Ordena de cima para baixo (Y decrescente no sistema PDF) e esquerda para direita (X crescente)
+      lineGroups.sort((a, b) => b.y - a.y);
+
+      const formattedPageLines: string[] = [];
+      for (const line of lineGroups) {
+        line.tokens.sort((a, b) => a.x - b.x);
+
+        // Reconstrói texto da linha preservando números fragmentados (ex: "1.500" + ",00")
+        let lineText = '';
+        for (let i = 0; i < line.tokens.length; i++) {
+          const curr = line.tokens[i];
+          if (i === 0) {
+            lineText = curr.str;
+          } else {
+            const prev = line.tokens[i - 1];
+            const gap = curr.x - (prev.x + prev.width);
+            const isNumericGlue =
+              gap < 2.5 &&
+              /[\d.,]$/.test(prev.str) &&
+              /^[\d.,]/.test(curr.str);
+            lineText += isNumericGlue ? curr.str : ` ${curr.str}`;
+          }
+        }
+
+        line.text = lineText.trim();
+        if (line.text) {
+          allLines.push(line);
+          formattedPageLines.push(line.text);
+        }
+      }
+
+      pageTexts.push(formattedPageLines.join('\n'));
     }
 
-    return { text: fullText.trim(), pageCount };
+    return { text: pageTexts.join('\n').trim(), pageCount, lines: allLines };
   } catch (error) {
     console.error('Erro ao processar PDF via PDF.js:', error);
     throw new Error('Não foi possível ler o arquivo PDF.');
@@ -76,8 +194,8 @@ export async function extractTextFromPDF(file: File): Promise<{ text: string; pa
  */
 function extractInvoiceNumber(text: string): string {
   const patterns = [
-    /(?:N[úu]mero\s*da\s*(?:Nota|NFS-e|NF-e|DANFE)|N[ºo°\.]\s*da\s*Nota|N[ºo°\.]\s*(?:NFS-e|NF-e|DANFE))\s*[:.\-]?\s*(\d{1,9})/i,
-    /(?:NF-e|NFS-e|DANFE|N°|Nº|Numero|Número)\s*[:.\-]?\s*(\d{1,9})\b/i,
+    /(?:N[úu]mero\s*da\s*(?:Nota|NFS-?e|NF-?e|DANFE)|N[ºo°\.]\s*da\s*Nota|N[ºo°\.]\s*(?:NFS-?e|NF-?e|DANFE))\s*[:.\-\n]?\s*(\d{1,9})/i,
+    /(?:NF-?e|NFS-?e|DANFE|N°|Nº|Numero|Número)\s*[:.\-]?\s*(\d{1,9})\b/i,
     /(?:DANFE\s+DOCUMENTO\s+AUXILIAR[^\d]*N[ºo°\.]\s*)(\d{1,3}(?:\.\d{3})*)/i,
     /(?:N[ºo°\.]\s*)(\d{1,3}\.\d{3}\.\d{3})/i,
     /(?:N[ºo°\.]\s*)(\d{4,9})/i,
@@ -113,8 +231,8 @@ function extractInvoiceDate(text: string): { dataStr: string; ano: string; mes: 
   const defaultMes = String(defaultMesIndex + 1).padStart(2, '0');
 
   const datePatterns = [
-    /(?:Data(?:\s*e\s*Hora)?\s*(?:da)?\s*Emiss[aã]o|Data\s*do\s*Fato\s*Gerador|Emiss[aã]o|Data\s*de\s*Sa[ií]da)\s*[:.\-]?\s*(\d{2})[\/\.-](\d{2})[\/\.-](\d{4})/i,
-    /(?:Compet[êe]ncia)\s*[:.\-]?\s*(\d{2})[\/\.-](\d{4})/i,
+    /(?:Data(?:\s*e\s*Hora)?\s*(?:da)?\s*Emiss[aã]o|Data\s*do\s*Fato\s*Gerador|Emiss[aã]o|Data\s*de\s*Sa[ií]da)\s*[:.\-\n]?\s*(\d{2})[\/\.-](\d{2})[\/\.-](\d{4})/i,
+    /(?:Compet[êe]ncia)\s*[:.\-\n]?\s*(\d{2})[\/\.-](\d{4})/i,
     /\b(\d{2})[\/\.-](\d{2})[\/\.-](20\d{2})\b/,
   ];
 
@@ -159,28 +277,192 @@ function extractInvoiceDate(text: string): { dataStr: string; ano: string; mes: 
 }
 
 /**
- * Heurística avançada para extrair valor total da nota
+ * Heurística multi-camadas para extrair valor total da nota fiscal (NFS-e Nacional/DANFSe, Municipais, NF-e/DANFE)
  */
-function extractInvoiceValue(text: string): { value: number | null; formatted: string } {
-  const valuePatterns = [
-    /(?:VALOR\s+TOTAL\s+DA\s+NOTA|VALOR\s+TOTAL\s+DO\s+SERVI[ÇC]O|VALOR\s+L[ÍI]QUIDO|VALOR\s+TOTAL\s+DOS\s+SERVI[ÇC]OS|VALOR\s+TOTAL\s+DA\s+NF-e|VALOR\s+TOTAL\s+L[ÍI]QUIDO|VALOR\s+DA\s+NOTA|TOTAL\s+L[ÍI]QUIDO\s+DA\s+NOTA)\s*[:.\-]?\s*(?:R\$\s*)?([\d\.,]+)/i,
-    /(?:TOTAL\s+GERAL|TOTAL\s+A\s+PAGAR|TOTAL\s+DA\s+FATURA|VALOR\s+SERVI[ÇC]OS)\s*[:.\-]?\s*(?:R\$\s*)?([\d\.,]+)/i,
-    /(?:R\$\s*)([\d]{1,3}(?:\.[\d]{3})*,\d{2})/i,
+function extractInvoiceValue(
+  text: string,
+  lines: PdfTextLine[] = []
+): { value: number | null; formatted: string } {
+  const formatResult = (num: number) => ({
+    value: num,
+    formatted: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num),
+  });
+
+  // Padrão numérico monetário que aceita: 1.500,00 | 1500,00 | 1,500.00 | 1500.00
+  const MONETARY_CAPTURE = '(?:R\\$\\s*)?(\\d{1,3}(?:\\.\\d{3})*,\\d{2}|\\d+,\\d{2}|\\d{1,3}(?:,\\d{3})*\\.\\d{2}|\\d+\\.\\d{2})';
+  const SEP = '\\s*(?:\\(\\s*R\\$\\s*\\))?\\s*[:=\\-]?\\s*(?:R\\$\\s*)?';
+
+  // Grupos de rótulos ordenados por prioridade semântica
+  const priorityLabelGroups = [
+    // Grupo 1: Valor líquido ou total explícito da nota/NFS-e/NF-e
+    [
+      'VALOR\\s+L[ÍI]QUIDO\\s+DA\\s+(?:NFS-?E|NF-?E|NOTA(?:\\s+FISCAL)?)',
+      'VALOR\\s+TOTAL\\s+DA\\s+(?:NFS-?E|NF-?E|NOTA(?:\\s+FISCAL)?)',
+      'TOTAL\\s+L[ÍI]QUIDO\\s+DA\\s+(?:NFS-?E|NF-?E|NOTA(?:\\s+FISCAL)?)',
+      'VALOR\\s+TOTAL\\s+L[ÍI]QUIDO',
+      'VALOR\\s+L[ÍI]QUIDO\\s+(?:DOS?\\s+SERVI[ÇC]OS?|A\\s+PAGAR|A\\s+RECEBER)',
+      'VALOR\\s+DA\\s+(?:NFS-?E|NF-?E|NOTA(?:\\s+FISCAL)?)',
+      'VALOR\\s+L[ÍI]QUIDO',
+    ],
+    // Grupo 2: Valor dos serviços / produtos / totais gerais (inclui DANFSe Nacional "Valor do Serviço")
+    [
+      'VALOR\\s+TOTAL\\s+DOS?\\s+SERVI[ÇC]OS?',
+      'VALOR\\s+DOS?\\s+SERVI[ÇC]OS?',
+      'VALOR\\s+TOTAL\\s+DOS?\\s+PRODUTOS?',
+      'VALOR\\s+SERVI[ÇC]OS?',
+      'TOTAL\\s+DOS?\\s+SERVI[ÇC]OS?',
+      'VALOR\\s+TOTAL\\s+BRUTO',
+      'TOTAL\\s+GERAL',
+      'TOTAL\\s+A\\s+PAGAR',
+      'TOTAL\\s+DA\\s+FATURA',
+      'VALOR\\s+A\\s+PAGAR',
+      'VALOR\\s+COBRADO',
+      'VALOR\\s+DO\\s+DOCUMENTO',
+      'VALOR\\s+TOTAL',
+    ],
   ];
 
-  for (const pattern of valuePatterns) {
-    const match = text.match(pattern);
-    if (match && match[1]) {
-      let rawVal = match[1].trim();
-      const cleanVal = rawVal.replace(/\./g, '').replace(',', '.');
-      const num = parseFloat(cleanVal);
-      if (!isNaN(num) && num > 0) {
-        return {
-          value: num,
-          formatted: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num),
-        };
+  // CAMADA 1: Rótulo seguido diretamente pelo valor na mesma linha ou linha logo abaixo
+  for (const group of priorityLabelGroups) {
+    const combinedLabels = group.join('|');
+    const regex = new RegExp(`(?:${combinedLabels})${SEP}${MONETARY_CAPTURE}`, 'gi');
+    const matches = Array.from(text.matchAll(regex));
+
+    // Testa todas as ocorrências (não para no primeiro R$ 0,00)
+    for (const match of matches) {
+      if (match[1]) {
+        const parsed = parseMonetaryValue(match[1]);
+        if (parsed !== null && parsed > 0) {
+          return formatResult(parsed);
+        }
       }
     }
+  }
+
+  // CAMADA 2: Análise espacial de tabelas (ex: DANFSe Padrão Nacional gov.br e DANFE)
+  // Quando os cabeçalhos ficam numa linha ("Valor do Serviço ... Valor Líquido da NFS-e")
+  // e os valores ficam alinhados na linha imediatamente abaixo ("R$ 1.500,00 ... R$ 1.500,00")
+  if (lines.length > 1) {
+    const moneyTokenRegex = /(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/g;
+
+    for (const group of priorityLabelGroups) {
+      const labelRegex = new RegExp(`(?:${group.join('|')})`, 'i');
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const labelMatch = line.text.match(labelRegex);
+        if (!labelMatch) continue;
+
+        // Descobre a posição horizontal (X) aproximada do rótulo dentro da linha
+        const matchStartChar = labelMatch.index ?? 0;
+        const matchEndChar = matchStartChar + labelMatch[0].length;
+        let charCursor = 0;
+        let labelMinX = Infinity;
+        let labelMaxX = -Infinity;
+
+        for (const tok of line.tokens) {
+          const tokStart = charCursor;
+          const tokEnd = tokStart + tok.str.length;
+          if (tokEnd >= matchStartChar && tokStart <= matchEndChar) {
+            labelMinX = Math.min(labelMinX, tok.x);
+            labelMaxX = Math.max(labelMaxX, tok.x + tok.width);
+          }
+          charCursor = tokEnd + 1;
+        }
+        const labelCenterX = Number.isFinite(labelMinX) ? (labelMinX + labelMaxX) / 2 : null;
+
+        // Verifica as próximas 3 linhas na mesma página dentro de uma distância vertical de tabela
+        for (let offset = 1; offset <= 3 && i + offset < lines.length; offset++) {
+          const nextLine = lines[i + offset];
+          if (nextLine.page !== line.page) break;
+          if (Math.abs(line.y - nextLine.y) > 55) break;
+
+          // Extrai todos os valores monetários com sua posição X na linha abaixo
+          const rowValues: { val: number; x: number }[] = [];
+          for (const tok of nextLine.tokens) {
+            const tokMatches = Array.from(tok.str.matchAll(moneyTokenRegex));
+            for (const m of tokMatches) {
+              const num = parseMonetaryValue(m[1]);
+              if (num !== null && num > 0) {
+                rowValues.push({ val: num, x: tok.x + tok.width / 2 });
+              }
+            }
+          }
+
+          // Também checa no texto consolidado da linha caso R$ e número estivessem em tokens adjacentes
+          if (rowValues.length === 0) {
+            const lineMatches = Array.from(nextLine.text.matchAll(moneyTokenRegex));
+            for (const m of lineMatches) {
+              const num = parseMonetaryValue(m[1]);
+              if (num !== null && num > 0) {
+                rowValues.push({ val: num, x: labelCenterX ?? 0 });
+              }
+            }
+          }
+
+          if (rowValues.length > 0) {
+            if (labelCenterX !== null && rowValues.length > 1) {
+              // Escolhe o valor cuja coluna (X) está mais próxima do cabeçalho
+              rowValues.sort((a, b) => Math.abs(a.x - labelCenterX) - Math.abs(b.x - labelCenterX));
+              if (Math.abs(rowValues[0].x - labelCenterX) <= 160) {
+                return formatResult(rowValues[0].val);
+              }
+            }
+            // Se só há um valor positivo na linha de baixo (ex: os outros campos são "-"), usa ele
+            if (rowValues.length === 1) {
+              return formatResult(rowValues[0].val);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // CAMADA 3: Fallback inteligente para todas as ocorrências com "R$" > 0
+  // Corrige o bug de parar no primeiro "R$ 0,00" e aceita 4+ dígitos sem ponto ("R$ 1500,00")
+  const taxContextRegex = /(?:ISS|ISSQN|IRRF|INSS|CSLL|COFINS|PIS|DESCONTO|DEDU[ÇC][ÕO]ES?|RETID[OA]|TRIBUTOS?|AL[ÍI]QUOTA|MULTA|JUROS)\s*[:=\-]?\s*$/i;
+  const rsMatches = Array.from(text.matchAll(/R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d+\.\d{2})/gi));
+  const nonTaxRsValues: number[] = [];
+  const allRsValues: number[] = [];
+
+  for (const m of rsMatches) {
+    const parsed = parseMonetaryValue(m[1]);
+    if (parsed === null || parsed <= 0) continue;
+    allRsValues.push(parsed);
+
+    const startIdx = m.index ?? 0;
+    const before = text.substring(Math.max(0, startIdx - 45), startIdx);
+    if (!taxContextRegex.test(before)) {
+      nonTaxRsValues.push(parsed);
+    }
+  }
+
+  if (nonTaxRsValues.length > 0) {
+    return formatResult(Math.max(...nonTaxRsValues));
+  }
+  if (allRsValues.length > 0) {
+    return formatResult(Math.max(...allRsValues));
+  }
+
+  // CAMADA 4: Fallback para PDFs sem símbolo "R$" (tabelas puras com formato brasileiro X.XXX,XX)
+  // Ignora porcentagens (ex: "5,00%"), alíquotas e pesos/quantidades
+  const plainMoneyMatches = Array.from(text.matchAll(/(?<!\d)(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(?!\s*%|\d)/g));
+  const candidatePlainValues: number[] = [];
+
+  for (const m of plainMoneyMatches) {
+    const parsed = parseMonetaryValue(m[1]);
+    if (parsed === null || parsed <= 0) continue;
+
+    const startIdx = m.index ?? 0;
+    const before = text.substring(Math.max(0, startIdx - 35), startIdx);
+    const isExcluded = /(?:AL[ÍI]QUOTA|QTD|QUANTIDADE|PESO|ISS|IRRF|INSS|CSLL|COFINS|PIS|RETID[OA]|DESCONTO)\s*[:=\-]?\s*$/i.test(before);
+    if (!isExcluded) {
+      candidatePlainValues.push(parsed);
+    }
+  }
+
+  if (candidatePlainValues.length > 0) {
+    return formatResult(Math.max(...candidatePlainValues));
   }
 
   return {
@@ -345,11 +627,13 @@ export async function analyzeInvoicePDF(
 
   let text = '';
   let pageCount = 1;
+  let lines: PdfTextLine[] = [];
 
   try {
     const extracted = await extractTextFromPDF(file);
     text = extracted.text;
     pageCount = extracted.pageCount;
+    lines = extracted.lines;
   } catch (e) {
     console.warn('Falha na leitura direta do PDF:', e);
   }
@@ -429,7 +713,7 @@ export async function analyzeInvoicePDF(
     }
   }
 
-  let { value: valorTotal, formatted: valorTotalFormatted } = extractInvoiceValue(text);
+  let { value: valorTotal, formatted: valorTotalFormatted } = extractInvoiceValue(text, lines);
   if ((valorTotal === null || valorTotal === 0) && fileMeta.invoiceValue) {
     valorTotal = fileMeta.invoiceValue;
     valorTotalFormatted = fileMeta.invoiceValueFormatted || valorTotalFormatted;
@@ -640,6 +924,13 @@ export async function analyzeInvoicePDF(
     identificationMethod = 'NAO_IDENTIFICADO';
     diagnosticNotes = 'Não foi possível identificar o Tomador de Serviços automaticamente. Requer revisão manual.';
     confidenceScore = 20;
+  }
+
+  if (valorTotal === null || valorTotal <= 0) {
+    const valueNote = !hasText
+      ? 'O PDF não possui camada de texto pesquisável (arquivo escaneado/imagem), impedindo a leitura automática do valor.'
+      : 'O valor da nota não foi localizado automaticamente neste layout de PDF. Informe o valor manualmente na revisão ou edição.';
+    diagnosticNotes = diagnosticNotes ? `${diagnosticNotes} ${valueNote}` : valueNote;
   }
 
   return {

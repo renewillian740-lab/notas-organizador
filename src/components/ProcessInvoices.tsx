@@ -247,6 +247,12 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
         if (extracted.needsOcr) {
           status = 'REVISAR';
           statusMessage = 'Documento digitalizado / sem texto pesquisável';
+        } else if (extracted.valorTotal === null || extracted.valorTotal <= 0) {
+          const wasReview = status === 'REVISAR';
+          status = 'REVISAR';
+          statusMessage = wasReview
+            ? `${statusMessage} • Valor não identificado`
+            : 'Valor da nota não identificado (clique em Revisar para informar)';
         }
 
         const generatedFileName = generateInvoiceFileName(extracted, chosenClientName);
@@ -417,7 +423,7 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
         status: 'PROCESSADO',
         identificationMethod: it.extractedData?.identificationMethod || 'IDENTIFICACAO_AUTOMATICA',
         diagnosticSummary: it.extractedData?.diagnosticNotes || 'Organizado no sistema',
-        rawTextSnippet: it.extractedData?.rawText?.slice(0, 500),
+        rawTextSnippet: it.extractedData?.rawText?.slice(0, 2000),
       });
 
       if (clean) {
@@ -747,7 +753,7 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
             <span>
-              <strong>{pendingReviewItems.length} nota(s)</strong> requerem confirmação do tomador.
+              <strong>{pendingReviewItems.length} nota(s)</strong> requerem revisão (cliente ou valor).
             </span>
           </div>
           <button
@@ -824,7 +830,20 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
                       </td>
                       <td className="py-2.5 px-4 font-mono text-slate-700 dark:text-slate-300">{num}</td>
                       <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400 font-mono text-[11px]">{data}</td>
-                      <td className="py-2.5 px-4 text-right font-mono font-medium text-slate-900 dark:text-slate-100 tabular-nums">{valor}</td>
+                      <td
+                        className={`py-2.5 px-4 text-right font-mono font-medium tabular-nums ${
+                          item.extractedData && (!item.extractedData.valorTotal || item.extractedData.valorTotal <= 0)
+                            ? 'text-amber-600 dark:text-amber-400 font-bold'
+                            : 'text-slate-900 dark:text-slate-100'
+                        }`}
+                        title={
+                          item.extractedData && (!item.extractedData.valorTotal || item.extractedData.valorTotal <= 0)
+                            ? 'Valor não lido automaticamente — clique em Revisar para informar'
+                            : undefined
+                        }
+                      >
+                        {valor}
+                      </td>
                       <td className="py-2.5 px-4">
                         {getStatusText(item.status)}
                       </td>

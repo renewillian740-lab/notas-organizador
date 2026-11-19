@@ -193,7 +193,9 @@ export const UploadDataPage: React.FC<UploadDataPageProps> = ({
         const generatedFileName = generateInvoiceFileName(extracted, clientName);
         const safeCloudPath = storageViewUrl || generatedFileName;
 
-        const recordStatus: InvoiceStatus = isKnown ? 'PROCESSADO' : 'REVISAR';
+        const hasValidValue = val > 0;
+        const isComplete = isKnown && hasValidValue && !extracted.needsOcr;
+        const recordStatus: InvoiceStatus = isComplete ? 'PROCESSADO' : 'REVISAR';
 
         const savedRecord = db.addHistoryRecord({
           originalFileName: current.originalFileName,
@@ -222,6 +224,7 @@ export const UploadDataPage: React.FC<UploadDataPageProps> = ({
           status: recordStatus,
           identificationMethod: extracted.identificationMethod,
           diagnosticSummary: extracted.diagnosticNotes || 'Importado via Subir Dados',
+          rawTextSnippet: extracted.rawText?.slice(0, 2000),
         });
 
         if (clean && clean !== '00000000000000') {
@@ -229,9 +232,9 @@ export const UploadDataPage: React.FC<UploadDataPageProps> = ({
         }
 
         current.historyRecord = savedRecord;
-        current.status = isKnown ? 'SUCESSO' : 'REVISAR';
+        current.status = isComplete ? 'SUCESSO' : 'REVISAR';
 
-        if (isKnown) {
+        if (isComplete) {
           successCount++;
         } else {
           reviewCount++;
@@ -554,7 +557,18 @@ export const UploadDataPage: React.FC<UploadDataPageProps> = ({
                         {client?.cnpj || '-'}
                       </td>
 
-                      <td className="py-2.5 px-4 text-right font-mono font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                      <td
+                        className={`py-2.5 px-4 text-right font-mono font-medium tabular-nums ${
+                          ext && (!ext.valorTotal || ext.valorTotal <= 0)
+                            ? 'text-amber-600 dark:text-amber-400 font-bold'
+                            : 'text-slate-900 dark:text-slate-100'
+                        }`}
+                        title={
+                          ext && (!ext.valorTotal || ext.valorTotal <= 0)
+                            ? 'Valor não lido automaticamente — edite no Histórico'
+                            : undefined
+                        }
+                      >
                         {ext?.valorTotalFormatted || '-'}
                       </td>
 

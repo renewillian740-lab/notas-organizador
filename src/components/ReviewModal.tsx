@@ -17,6 +17,7 @@ import { InvoiceItem, CandidateClient } from '../types';
 import { formatCNPJ, cleanCNPJ, isValidCNPJ } from '../utils/cnpjValidator';
 import { db } from '../services/db';
 import { generateInvoiceFileName, generateTargetFolderPath } from '../services/fileOrganizer';
+import { parseMonetaryValue } from '../services/pdfExtractor';
 import { PdfViewerModal } from './PdfViewerModal';
 
 interface ReviewModalProps {
@@ -67,8 +68,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
       setManualNumber(currentItem.extractedData.numeroNota || '');
       setManualDate(currentItem.extractedData.dataEmissao || '');
       setManualValue(
-        currentItem.extractedData.valorTotal !== null && currentItem.extractedData.valorTotal !== undefined
-          ? String(currentItem.extractedData.valorTotal)
+        currentItem.extractedData.valorTotal !== null &&
+        currentItem.extractedData.valorTotal !== undefined &&
+        currentItem.extractedData.valorTotal > 0
+          ? currentItem.extractedData.valorTotal.toFixed(2).replace('.', ',')
           : ''
       );
     } else if (currentItem) {
@@ -88,6 +91,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   const isNeedsOcr = currentItem.extractedData?.needsOcr;
   const isAmbiguous = currentItem.extractedData?.identificationMethod === 'NAO_IDENTIFICADO';
   const isUnregistered = currentItem.extractedData?.selectedClient && !currentItem.extractedData.selectedClient.isPreRegistered;
+  const isMissingValue = !currentItem.extractedData?.valorTotal || currentItem.extractedData.valorTotal <= 0;
 
   const candidates: CandidateClient[] = currentItem.extractedData?.candidateClients || [];
 
@@ -99,9 +103,9 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   const handleApply = () => {
     const clean = cleanCNPJ(selectedCnpj);
     let valNum: number | undefined = undefined;
-    if (manualValue) {
-      const parsed = parseFloat(manualValue.replace(',', '.'));
-      if (!isNaN(parsed)) valNum = parsed;
+    if (manualValue.trim()) {
+      const parsed = parseMonetaryValue(manualValue);
+      if (parsed !== null) valNum = parsed;
     }
 
     onSaveItemReview(currentItem.id, {
@@ -188,6 +192,16 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 </p>
               </div>
             </div>
+          ) : isMissingValue && !isAmbiguous ? (
+            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <strong className="font-bold block text-sm">Valor da Nota Não Identificado Automaticamente</strong>
+                <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+                  Não conseguimos ler o valor total neste layout de PDF. Clique em &quot;Ver PDF&quot; acima para conferir e preencha o campo Valor (R$) abaixo.
+                </p>
+              </div>
+            </div>
           ) : isUnregistered ? (
             <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 text-xs flex items-start gap-3">
               <Sparkles className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
@@ -268,41 +282,45 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               />
             </div>
 
-            {/* If missing or OCR, manual fiscal fields */}
-            {isNeedsOcr && (
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">Número NF</label>
-                  <input
-                    type="text"
-                    value={manualNumber}
-                    onChange={(e) => setManualNumber(e.target.value)}
-                    placeholder="1234"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">Data Emissão</label>
-                  <input
-                    type="text"
-                    value={manualDate}
-                    onChange={(e) => setManualDate(e.target.value)}
-                    placeholder="18/09/2026"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">Valor (R$)</label>
-                  <input
-                    type="text"
-                    value={manualValue}
-                    onChange={(e) => setManualValue(e.target.value)}
-                    placeholder="1500.00"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                  />
-                </div>
+            {/* Campos fiscais sempre disponíveis para conferência e correção */}
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">Número NF</label>
+                <input
+                  type="text"
+                  value={manualNumber}
+                  onChange={(e) => setManualNumber(e.target.value)}
+                  placeholder="1234"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                />
               </div>
-            )}
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">Data Emissão</label>
+                <input
+                  type="text"
+                  value={manualDate}
+                  onChange={(e) => setManualDate(e.target.value)}
+                  placeholder="18/09/2026"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className={`text-[11px] font-bold block mb-1 ${isMissingValue ? 'text-amber-700 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'}`}>
+                  Valor (R$) {isMissingValue ? '*' : ''}
+                </label>
+                <input
+                  type="text"
+                  value={manualValue}
+                  onChange={(e) => setManualValue(e.target.value)}
+                  placeholder="1.500,00"
+                  className={`w-full px-3 py-2 rounded-lg border text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 ${
+                    isMissingValue
+                      ? 'border-amber-400 dark:border-amber-600 ring-2 ring-amber-400/25 focus:outline-hidden focus:ring-amber-500'
+                      : 'border-slate-300 dark:border-slate-700'
+                  }`}
+                />
+              </div>
+            </div>
 
             {/* Checkbox to add to permanent database */}
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex items-start gap-3">

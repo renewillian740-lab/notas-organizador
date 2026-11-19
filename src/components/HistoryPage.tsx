@@ -28,6 +28,7 @@ import { HistoryRecord } from '../types';
 import { db } from '../services/db';
 import { PdfViewerModal } from './PdfViewerModal';
 import { formatCNPJ, cleanCNPJ } from '../utils/cnpjValidator';
+import { parseMonetaryValue } from '../services/pdfExtractor';
 import {
   groupHistoryByMonth,
   parseYearMonthFromRecord,
@@ -102,14 +103,17 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     setEditCnpj(item.cnpj || '');
     setEditInvoiceNumber(item.invoiceNumber || '');
     setEditInvoiceDate(item.invoiceDate || '');
-    setEditInvoiceValue(item.invoiceValue ? String(item.invoiceValue) : '');
+    setEditInvoiceValue(
+      item.invoiceValue ? item.invoiceValue.toFixed(2).replace('.', ',') : ''
+    );
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem) return;
 
-    const numVal = parseFloat(editInvoiceValue.replace(',', '.'));
+    const parsedVal = parseMonetaryValue(editInvoiceValue);
+    const numVal = parsedVal !== null ? parsedVal : NaN;
     const valFormatted = !isNaN(numVal)
       ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(numVal)
       : editingItem.invoiceValueFormatted;
