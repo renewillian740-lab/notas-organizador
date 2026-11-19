@@ -159,6 +159,8 @@ export interface HistoryRecord {
   processedAt: string;
   sentWhatsappAt?: string;
   sentEmailAt?: string;
+  isPaid?: boolean;
+  paidAt?: string;
   diagnosticSummary: string;
   rawTextSnippet?: string;
   syncedToSupabase?: boolean;

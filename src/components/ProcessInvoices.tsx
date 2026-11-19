@@ -204,6 +204,10 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
     }
   };
 
+  const handleRemoveItem = (id: string) => {
+    setInvoiceItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
   const handleAnalyzeNotes = async () => {
     if (invoiceItems.length === 0) return;
 
@@ -863,6 +867,14 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
                             className="px-2 py-1 rounded-md text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Eye className="w-3 h-3" /> Detalhes
+                          </button>
+                          <button
+                            id={`btn-remove-item-${item.id}`}
+                            onClick={() => handleRemoveItem(item.id)}
+                            className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                            title="Remover nota individualmente"
+                          >
+                            <Trash2 className="w-3 h-3" />
                           </button>
                         </div>
                       </td>

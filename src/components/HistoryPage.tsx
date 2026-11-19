@@ -152,6 +152,18 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     }
   };
 
+  const handleDeleteRecord = (id: string, fileName: string) => {
+    if (window.confirm(`Deseja excluir a nota "${fileName}" individualmente?`)) {
+      db.deleteHistoryRecord(id);
+      loadHistory();
+    }
+  };
+
+  const handleTogglePaid = (id: string) => {
+    db.toggleInvoicePaid(id);
+    loadHistory();
+  };
+
   const handleExportCSV = () => {
     const recordsToExport = filteredHistory.length > 0 ? filteredHistory : history;
     if (recordsToExport.length === 0) return;
@@ -260,7 +272,15 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     }));
   };
 
-  const getStatusText = (status: string) => {
+  const getStatusText = (status: string, isPaid?: boolean) => {
+    if (isPaid) {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-700">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          Paga
+        </span>
+      );
+    }
     switch (status) {
       case 'PROCESSADO':
         return (
@@ -329,10 +349,22 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
         {item.invoiceValueFormatted}
       </td>
       <td className="py-3 px-4">
-        {getStatusText(item.status)}
+        {getStatusText(item.status, item.isPaid)}
       </td>
       <td className="py-3 px-4 text-right">
         <div className="flex items-center justify-end gap-1.5">
+          <button
+            id={`btn-toggle-paid-${item.id}`}
+            onClick={() => handleTogglePaid(item.id)}
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors inline-flex items-center gap-1 cursor-pointer ${
+              item.isPaid
+                ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200'
+                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100'
+            }`}
+            title={item.isPaid ? 'Marcar como não paga' : 'Marcar nota como PAGA'}
+          >
+            <DollarSign className="w-3 h-3" /> {item.isPaid ? 'Paga' : 'Pagar'}
+          </button>
           <button
             id={`btn-edit-history-${item.id}`}
             onClick={() => handleOpenEdit(item)}
@@ -355,6 +387,14 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             className="px-2 py-1 rounded-md text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors inline-flex items-center gap-1 cursor-pointer"
           >
             <Eye className="w-3 h-3 text-blue-500" /> Detalhes
+          </button>
+          <button
+            id={`btn-delete-history-${item.id}`}
+            onClick={() => handleDeleteRecord(item.id, item.originalFileName)}
+            className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+            title="Excluir nota individualmente"
+          >
+            <Trash2 className="w-3 h-3" />
           </button>
         </div>
       </td>

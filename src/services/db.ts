@@ -167,6 +167,29 @@ class DBService {
     localStorage.removeItem(HISTORY_STORAGE_KEY);
   }
 
+  public deleteHistoryRecord(id: string): void {
+    const history = this.getHistory();
+    const filtered = history.filter((h) => h.id !== id);
+    this.saveHistory(filtered);
+  }
+
+  public toggleInvoicePaid(id: string): HistoryRecord | null {
+    const history = this.getHistory();
+    const index = history.findIndex((h) => h.id === id);
+    if (index === -1) return null;
+
+    const current = history[index];
+    const isPaid = !current.isPaid;
+    const updated: HistoryRecord = {
+      ...current,
+      isPaid,
+      paidAt: isPaid ? new Date().toISOString() : undefined,
+    };
+    history[index] = updated;
+    this.saveHistory(history);
+    return updated;
+  }
+
   public updateHistoryDispatchStatus(
     recordIds: string[],
     channel: 'whatsapp' | 'email'
