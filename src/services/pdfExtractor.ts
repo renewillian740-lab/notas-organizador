@@ -192,7 +192,31 @@ export async function extractTextFromPDF(
 /**
  * Heurística avançada para extrair número da nota fiscal
  */
-function extractInvoiceNumber(text: string): string {
+function extractInvoiceNumber(text: string, lines: PdfTextLine[] = []): string {
+  // Camada espacial para layouts tabulares (ex: DANFSe v2.0 onde "NÚMERO DA NFS-e" fica na linha de cima e "39" na linha de baixo)
+  if (lines.length > 1) {
+    const numHeaderRegex = /^(?:N[ÚU]MERO\s+DA\s+(?:NFS-?E|NF-?E|NOTA(?:\s+FISCAL)?)|N[ºO°\.]\s*(?:DA\s+)?(?:NFS-?E|NOTA))$/i;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const headerTok = line.tokens.find((t) => numHeaderRegex.test(t.str.trim()));
+      if (!headerTok) continue;
+
+      const nextHeaderTok = line.tokens.find((t) => t.x > headerTok.x + 10);
+      const maxColX = nextHeaderTok ? nextHeaderTok.x - 8 : headerTok.x + 140;
+
+      for (let offset = 1; offset <= 2 && i + offset < lines.length; offset++) {
+        const nextLine = lines[i + offset];
+        if (nextLine.page !== line.page || Math.abs(line.y - nextLine.y) > 30) break;
+        const valTok = nextLine.tokens.find(
+          (t) => t.x >= headerTok.x - 15 && t.x < maxColX && /^\d{1,9}$/.test(t.str.trim())
+        );
+        if (valTok) {
+          return valTok.str.trim();
+        }
+      }
+    }
+  }
+
   const patterns = [
     /(?:N[úu]mero\s*da\s*(?:Nota|NFS-?e|NF-?e|DANFE)|N[ºo°\.]\s*da\s*Nota|N[ºo°\.]\s*(?:NFS-?e|NF-?e|DANFE))\s*[:.\-\n]?\s*(\d{1,9})/i,
     /(?:NF-?e|NFS-?e|DANFE|N°|Nº|Numero|Número)\s*[:.\-]?\s*(\d{1,9})\b/i,
@@ -304,8 +328,9 @@ function extractInvoiceValue(
       'VALOR\\s+DA\\s+(?:NFS-?E|NF-?E|NOTA(?:\\s+FISCAL)?)',
       'VALOR\\s+L[ÍI]QUIDO',
     ],
-    // Grupo 2: Valor dos serviços / produtos / totais gerais (inclui DANFSe Nacional "Valor do Serviço")
+    // Grupo 2: Valor dos serviços / produtos / operação (inclui DANFSe v2.0 "VALOR DA OPERAÇÃO / SERVIÇO")
     [
+      'VALOR\\s+DA\\s+OPERA[ÇC][ÃA]O(?:\\s*\\/\\s*SERVI[ÇC]O)?',
       'VALOR\\s+TOTAL\\s+DOS?\\s+SERVI[ÇC]OS?',
       'VALOR\\s+DOS?\\s+SERVI[ÇC]OS?',
       'VALOR\\s+TOTAL\\s+DOS?\\s+PRODUTOS?',
@@ -472,6 +497,72 @@ function extractInvoiceValue(
 }
 
 /**
+ * Valida se um nome extraído é realmente um nome de empresa/pessoa e não um rótulo de coluna/cabeçalho do PDF
+ */
+export function isInvalidEntityName(name: string | null | undefined): boolean {
+  if (!name) return true;
+  const cleaned = name.trim().replace(/\s+/g, ' ');
+  if (cleaned.length < 3) return true;
+  if (/^[\d\.\-\/,\s]+$/.test(cleaned)) return true;
+
+  const upper = cleaned.toUpperCase();
+  const exactInvalid = new Set([
+    'MUNIC',
+    'MUNICIPIO',
+    'MUNICÍPIO',
+    'SIGLA',
+    'SIGLA UF',
+    'UF',
+    'CEP',
+    'IBGE',
+    'CNPJ',
+    'CPF',
+    'NIF',
+    'TELEFONE',
+    'EMAIL',
+    'E-MAIL',
+    'ENDERECO',
+    'ENDEREÇO',
+    'BAIRRO',
+    'INSCRICAO',
+    'INSCRIÇÃO',
+    'INDICADOR',
+    'TOMADOR',
+    'PRESTADOR',
+    'ADQUIRENTE',
+    'FORNECEDOR',
+    'EMITENTE',
+    'DESTINATARIO',
+    'DESTINATÁRIO',
+    'INTERMEDIARIO',
+    'INTERMEDIÁRIO',
+    'CLIENTE',
+    'CLIENTE_DESCONHECIDO',
+    'CLIENTE DESCONHECIDO',
+    'NAO IDENTIFICADO',
+    'NÃO IDENTIFICADO',
+    'OUTROS',
+    'NOME',
+    'RAZAO SOCIAL',
+    'RAZÃO SOCIAL',
+    'NOME EMPRESARIAL',
+    'NOME FANTASIA',
+  ]);
+  if (exactInvalid.has(upper)) return true;
+
+  // Rejeita se começar diretamente com rótulos de campos fiscais/endereço
+  if (
+    /^(?:MUNIC[ÍI]P|SIGLA\s+UF|C[ÓO]DIGO\s+IBGE|INDICADOR\s+MUNIC|CNPJ|CPF|NIF|INSCRI[ÇC][ÃA]O|ENDERE[ÇC]O|TELEFONE|E-?MAIL|CEP|BAIRRO|COMPET[ÊE]NCIA|DATA\s+E\s+HORA|N[ÃA]O\s+IDENTIFICAD|DESTINAT[ÁA]RIO\s+DA\s+OPERA|INTERMEDI[ÁA]RIO\s+DA\s+OPERA|TOMADOR\s*\/|PRESTADOR\s*\/)/i.test(
+      upper
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Divide o texto do documento em seções semânticas estruturadas
  */
 function splitInvoiceSections(text: string): {
@@ -482,33 +573,48 @@ function splitInvoiceSections(text: string): {
   const upper = text.toUpperCase();
 
   const tomadorKeywords = [
+    'TOMADOR / ADQUIRENTE',
+    'TOMADOR/ADQUIRENTE',
     'TOMADOR DE SERVIÇOS',
     'TOMADOR DE SERVICOS',
     'DADOS DO TOMADOR',
+    'IDENTIFICAÇÃO DO TOMADOR',
+    'IDENTIFICACAO DO TOMADOR',
     'DESTINATÁRIO / REMETENTE',
     'DESTINATARIO / REMETENTE',
-    'DESTINATÁRIO',
-    'DESTINATARIO',
-    'IDENTIFICAÇÃO DO TOMADOR',
     'DADOS DO CLIENTE',
     'PAGADOR / CONTRATANTE',
     'TOMADOR',
+    'DESTINATÁRIO',
+    'DESTINATARIO',
   ];
 
   const prestadorKeywords = [
+    'PRESTADOR / FORNECEDOR',
+    'PRESTADOR/FORNECEDOR',
     'PRESTADOR DE SERVIÇOS',
     'PRESTADOR DE SERVICOS',
     'DADOS DO PRESTADOR',
-    'EMITENTE',
     'IDENTIFICAÇÃO DO PRESTADOR',
+    'IDENTIFICACAO DO PRESTADOR',
     'PRESTADOR',
+    'EMITENTE',
   ];
 
   const servicosKeywords = [
+    'DESTINATÁRIO DA OPERAÇÃO',
+    'DESTINATARIO DA OPERACAO',
+    'INTERMEDIÁRIO DA OPERAÇÃO',
+    'INTERMEDIARIO DA OPERACAO',
+    'SERVIÇO PRESTADO',
+    'SERVICO PRESTADO',
     'DISCRIMINAÇÃO DOS SERVIÇOS',
     'DISCRIMINACAO DOS SERVICOS',
     'DESCRIÇÃO DOS SERVIÇOS',
+    'DESCRICAO DOS SERVICOS',
     'DADOS DOS SERVIÇOS',
+    'TRIBUTAÇÃO MUNICIPAL',
+    'TRIBUTACAO MUNICIPAL',
     'VALOR TOTAL DOS SERVIÇOS',
     'CÁLCULO DO ISSQN',
     'VALORES',
@@ -516,9 +622,20 @@ function splitInvoiceSections(text: string): {
 
   let tomadorIndex = -1;
   for (const kw of tomadorKeywords) {
-    const idx = upper.indexOf(kw);
-    if (idx !== -1 && (tomadorIndex === -1 || idx < tomadorIndex)) {
-      tomadorIndex = idx;
+    let searchFrom = 0;
+    while (searchFrom < upper.length) {
+      const idx = upper.indexOf(kw, searchFrom);
+      if (idx === -1) break;
+      const afterSlice = upper.substring(idx, idx + 80);
+      // Ignora avisos "NÃO IDENTIFICADO NA NFS-e" (comuns em DANFSe v2.0 para Destinatário/Intermediário)
+      if (/N[ÃA]O\s+IDENTIFICAD/.test(afterSlice)) {
+        searchFrom = idx + kw.length;
+        continue;
+      }
+      if (tomadorIndex === -1 || idx < tomadorIndex) {
+        tomadorIndex = idx;
+      }
+      break;
     }
   }
 
@@ -573,42 +690,182 @@ function splitInvoiceSections(text: string): {
 }
 
 /**
- * Extrai Razão Social ou Nome Empresarial dentro de uma seção específica
+ * Extrai Razão Social ou Nome Empresarial usando as coordenadas espaciais X/Y das linhas do PDF.
+ * Resolve perfeitamente layouts tabulares como DANFSe v2.0 (gov.br) e DANFE onde o cabeçalho
+ * "Nome / Nome Empresarial" fica na mesma linha de "Município / Sigla UF" e o nome real fica na linha abaixo.
  */
-function extractNameFromSection(sectionText: string): string | null {
-  if (!sectionText || sectionText.trim().length === 0) return null;
+function extractNameFromSectionLines(
+  lines: PdfTextLine[],
+  section: 'TOMADOR' | 'PRESTADOR'
+): string | null {
+  if (!lines || lines.length === 0) return null;
 
-  const patterns = [
-    /(?:Raz[ãa]o\s*Social|Nome\s*\/\s*Raz[ãa]o\s*Social|Nome\s*Empresarial|Nome\s*Fantasia)\s*[:.\-]?\s*([A-Z0-9\.\,\-\s\&]{3,65})/i,
-    /(?:Nome)\s*[:.\-]?\s*([A-Z0-9\.\,\-\s\&]{3,60})/i,
-  ];
+  const tomadorStartRegex =
+    /(?:TOMADOR(?:\s*\/\s*ADQUIRENTE|\s+DE\s+SERVI[ÇC]OS|\s+DO\s+SERVI[ÇC]O)?|DADOS\s+DO\s+TOMADOR|IDENTIFICA[ÇC][ÃA]O\s+DO\s+TOMADOR|DESTINAT[ÁA]RIO\s*\/\s*REMETENTE|DADOS\s+DO\s+CLIENTE|PAGADOR\s*\/\s*CONTRATANTE)/i;
+  const prestadorStartRegex =
+    /(?:PRESTADOR(?:\s*\/\s*FORNECEDOR|\s+DE\s+SERVI[ÇC]OS)?|DADOS\s+DO\s+PRESTADOR|IDENTIFICA[ÇC][ÃA]O\s+DO\s+PRESTADOR)/i;
+  const sectionStopRegex =
+    /(?:DESTINAT[ÁA]RIO\s+DA\s+OPERA[ÇC][ÃA]O|INTERMEDI[ÁA]RIO\s+DA\s+OPERA[ÇC][ÃA]O|SERVI[ÇC]O\s+PRESTADO|DISCRIMINA[ÇC][ÃA]O\s+DOS\s+SERVI[ÇC]OS|DESCRI[ÇC][ÃA]O\s+DOS\s+SERVI[ÇC]OS|TRIBUTA[ÇC][ÃA]O\s+MUNICIPAL|VALOR\s+TOTAL\s+DA\s+NFS|C[ÁA]LCULO\s+DO\s+ISSQN)/i;
 
-  for (const pat of patterns) {
-    const match = sectionText.match(pat);
-    if (match && match[1]) {
-      let cleaned = match[1].trim();
-      cleaned = cleaned
-        .replace(
-          /\b(CPF|CNPJ|INSCRIÇÃO|ENDEREÇO|BAIRRO|MUNICÍPIO|UF|CEP|TELEFONE|E-MAIL|EMAIL|COMPETÊNCIA|DATA)\b.*$/i,
-          ''
-        )
-        .trim();
-      if (cleaned.length >= 3 && !/^\d+$/.test(cleaned)) {
-        return cleaned.toUpperCase();
+  const startRegex = section === 'TOMADOR' ? tomadorStartRegex : prestadorStartRegex;
+  const oppositeRegex = section === 'TOMADOR' ? prestadorStartRegex : tomadorStartRegex;
+
+  let startIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].text;
+    if (/N[ÃA]O\s+IDENTIFICAD/i.test(t)) continue;
+    // Evita a linha "EMITENTE DA NFS-e / Prestador" do cabeçalho da DANFSe v2.0
+    if (section === 'PRESTADOR' && /^Prestador\b/i.test(t.trim()) && /NFS-?e\s+Gerada/i.test(t)) {
+      continue;
+    }
+    if (startRegex.test(t)) {
+      startIdx = i;
+      break;
+    }
+  }
+
+  if (startIdx === -1) return null;
+
+  let endIdx = Math.min(lines.length, startIdx + 14);
+  for (let i = startIdx + 1; i < endIdx; i++) {
+    const t = lines[i].text;
+    if (sectionStopRegex.test(t) || oppositeRegex.test(t)) {
+      endIdx = i;
+      break;
+    }
+  }
+
+  const sectionLines = lines.slice(startIdx, endIdx);
+  const nameLabelRegex =
+    /^(?:Nome\s*\/\s*Nome\s*Empresarial|Nome\s*\/\s*Raz[ãa]o\s*Social|Raz[ãa]o\s*Social|Nome\s*Empresarial|Nome\s*Fantasia|Nome\s*do\s*(?:Tomador|Cliente|Prestador)|Nome)\s*[:.\-]?\s*(.*)$/i;
+  const headerColumnRegex =
+    /^(?:Munic[íi]pio|Sigla|UF|C[óo]digo|IBGE|CEP|CNPJ|CPF|NIF|Indicador|Inscri[çc][ãa]o|Telefone|Endere[çc]o|Bairro|E-?mail)/i;
+
+  for (let i = 0; i < sectionLines.length; i++) {
+    const line = sectionLines[i];
+    for (let tIdx = 0; tIdx < line.tokens.length; tIdx++) {
+      const tok = line.tokens[tIdx];
+      const labelMatch = tok.str.trim().match(nameLabelRegex);
+      if (!labelMatch) continue;
+
+      // Caso 1: Valor inline dentro do mesmo token (ex: "Razão Social: ACME LTDA")
+      const inlineRemainder = (labelMatch[1] || '').trim();
+      if (inlineRemainder && !isInvalidEntityName(inlineRemainder)) {
+        const cleanedInline = inlineRemainder
+          .replace(
+            /\b(CPF|CNPJ|NIF|INSCRI[ÇC][ÃA]O|ENDERE[ÇC]O|BAIRRO|MUNIC[ÍI]PIO|SIGLA\s+UF|C[ÓO]DIGO\s+IBGE|CEP|TELEFONE|E-?MAIL|COMPET[ÊE]NCIA|DATA)\b.*$/i,
+            ''
+          )
+          .trim();
+        if (!isInvalidEntityName(cleanedInline)) {
+          return cleanedInline.toUpperCase();
+        }
+      }
+
+      // Caso 2: Valor inline no próximo token da mesma linha (quando não é cabeçalho de outra coluna)
+      const nextTokSameLine = line.tokens[tIdx + 1];
+      if (
+        nextTokSameLine &&
+        !headerColumnRegex.test(nextTokSameLine.str.trim()) &&
+        tok.str.trim().endsWith(':')
+      ) {
+        const sameLineParts: string[] = [];
+        for (let k = tIdx + 1; k < line.tokens.length; k++) {
+          const part = line.tokens[k].str.trim();
+          if (headerColumnRegex.test(part)) break;
+          sameLineParts.push(part);
+        }
+        const sameLineCandidate = sameLineParts.join(' ').trim();
+        if (!isInvalidEntityName(sameLineCandidate)) {
+          return sameLineCandidate.toUpperCase();
+        }
+      }
+
+      // Caso 3: Layout tabular (DANFSe v2.0 / DANFE) — valor na linha logo abaixo dentro dos limites X desta coluna
+      const colMinX = tok.x - 15;
+      const colMaxX = nextTokSameLine ? nextTokSameLine.x - 10 : Infinity;
+
+      for (let offset = 1; offset <= 2 && i + offset < sectionLines.length; offset++) {
+        const belowLine = sectionLines[i + offset];
+        if (belowLine.page !== line.page) break;
+        if (Math.abs(line.y - belowLine.y) > 32) break;
+
+        const colTokens = belowLine.tokens.filter(
+          (bt) => bt.x >= colMinX && bt.x < colMaxX
+        );
+        if (colTokens.length === 0) continue;
+
+        const candidate = colTokens.map((bt) => bt.str.trim()).join(' ').replace(/\s+/g, ' ').trim();
+        if (candidate === '-' || candidate === '—') continue;
+        if (!isInvalidEntityName(candidate)) {
+          return candidate.toUpperCase();
+        }
       }
     }
   }
 
-  // Fallback: Procura por linhas com termos em maiúsculas após o cabeçalho
-  const lines = sectionText.split('\n').map((l) => l.trim()).filter(Boolean);
-  for (const line of lines.slice(1, 4)) {
+  return null;
+}
+
+/**
+ * Extrai Razão Social ou Nome Empresarial dentro de uma seção específica (fallback baseado em texto)
+ */
+function extractNameFromSection(sectionText: string): string | null {
+  if (!sectionText || sectionText.trim().length === 0) return null;
+
+  const textLines = sectionText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const labelLineRegex =
+    /(?:Nome\s*\/\s*Nome\s*Empresarial|Nome\s*\/\s*Raz[ãa]o\s*Social|Raz[ãa]o\s*Social|Nome\s*Empresarial|Nome\s*Fantasia|Nome\s*do\s*(?:Tomador|Cliente|Prestador)|\bNome)\s*[:.\-]?\s*(.*)$/i;
+  const headerTrailRegex =
+    /\b(CPF|CNPJ|NIF|INSCRI[ÇC][ÃA]O|INDICADOR|ENDERE[ÇC]O|BAIRRO|MUNIC[ÍI]PIO|SIGLA\s*UF|C[ÓO]DIGO\s*IBGE|UF|CEP|TELEFONE|E-?MAIL|COMPET[ÊE]NCIA|DATA)\b.*$/i;
+
+  for (let i = 0; i < textLines.length; i++) {
+    const line = textLines[i];
+    const match = line.match(labelLineRegex);
+    if (!match) continue;
+
+    // 1. Tenta valor inline na MESMA linha (sem nunca capturar o cabeçalho da coluna ao lado)
+    let inlineVal = (match[1] || '').trim();
+    inlineVal = inlineVal.replace(headerTrailRegex, '').trim();
+    if (!isInvalidEntityName(inlineVal)) {
+      return inlineVal.toUpperCase();
+    }
+
+    // 2. Se o restante da linha era cabeçalho de outra coluna (ex: "Município / Sigla UF"), lê a próxima linha
+    if (i + 1 < textLines.length) {
+      let nextLineVal = textLines[i + 1];
+      // Em linhas tabulares achatadas ("JHON TELES PRODUTORA LTDA Maruim / SE 28.04003 / 49.770-000"),
+      // corta antes de Cidade / UF ou CEP / IBGE
+      nextLineVal = nextLineVal
+        .replace(/\s+\d{2}\.\d{5}\s*\/\s*\d{5}-?\d{3}.*$/, '')
+        .replace(/\s+[A-ZÀ-ÖØ-Ýa-zà-öø-ý\s]{2,25}\s*\/\s*[A-Z]{2}\b.*$/, '')
+        .replace(headerTrailRegex, '')
+        .trim();
+      if (!isInvalidEntityName(nextLineVal)) {
+        return nextLineVal.toUpperCase();
+      }
+    }
+  }
+
+  // Fallback: procura linhas limpas após o cabeçalho da seção
+  for (const line of textLines.slice(1, 5)) {
+    const cleaned = line
+      .replace(/\s+\d{2}\.\d{5}\s*\/\s*\d{5}-?\d{3}.*$/, '')
+      .replace(/\s+[A-ZÀ-ÖØ-Ýa-zà-öø-ý\s]{2,25}\s*\/\s*[A-Z]{2}\b.*$/, '')
+      .trim();
     if (
-      line.length >= 4 &&
-      line.length <= 70 &&
-      !/(TOMADOR|PRESTADOR|CNPJ|CPF|INSCRI|ENDERE|CEP|MUNIC|VALOR|SERVI)/i.test(line) &&
-      !/^\d+$/.test(line)
+      cleaned.length >= 4 &&
+      cleaned.length <= 75 &&
+      !/(TOMADOR|PRESTADOR|CNPJ|CPF|INSCRI|ENDERE|CEP|MUNIC|VALOR|SERVI|TELEFONE|E-?MAIL|SIMPLES)/i.test(
+        cleaned
+      ) &&
+      !isInvalidEntityName(cleaned)
     ) {
-      return line.toUpperCase();
+      return cleaned.toUpperCase();
     }
   }
 
@@ -697,7 +954,7 @@ export async function analyzeInvoicePDF(
   }
 
   // 1. Extração de Metadados Básicos
-  let numeroNota = extractInvoiceNumber(text);
+  let numeroNota = extractInvoiceNumber(text, lines);
   if (numeroNota === 'S_N' && fileMeta.invoiceNumber) {
     numeroNota = fileMeta.invoiceNumber;
   }
@@ -748,9 +1005,11 @@ export async function analyzeInvoicePDF(
   const candidates: CandidateClient[] = [];
   const analyzedCnpjs: ExtractedInvoiceData['allCnpjs'] = [];
 
-  // Tenta extrair o nome do tomador diretamente da seção TOMADOR
-  const tomadorExtractedName = extractNameFromSection(tomadorText);
-  const prestadorExtractedName = extractNameFromSection(prestadorText);
+  // Tenta extrair o nome do tomador e prestador com prioridade espacial (tabelas DANFSe/DANFE) e fallback textual
+  const tomadorExtractedName =
+    extractNameFromSectionLines(lines, 'TOMADOR') || extractNameFromSection(tomadorText);
+  const prestadorExtractedName =
+    extractNameFromSectionLines(lines, 'PRESTADOR') || extractNameFromSection(prestadorText);
 
   // Identifica documentos dentro das seções específicas
   const tomadorDocs = extractAllCNPJsFromText(tomadorText, 150);
@@ -797,16 +1056,26 @@ export async function analyzeInvoicePDF(
     }
 
     const registered = registeredMap.get(match.clean);
-    let entityName = registered ? registered.customName : '';
+    const hasValidRegisteredName = registered && !isInvalidEntityName(registered.customName);
+    let entityName = hasValidRegisteredName ? registered.customName : '';
 
     if (!entityName) {
-      if (role === 'TOMADOR' && tomadorExtractedName) {
+      if (role === 'TOMADOR' && tomadorExtractedName && !isInvalidEntityName(tomadorExtractedName)) {
         entityName = tomadorExtractedName;
-      } else if (role === 'PRESTADOR' && prestadorExtractedName) {
+        // Se havia um cadastro corrompido (ex: "MUNIC") para este CNPJ, corrige automaticamente no banco
+        if (registered && isInvalidEntityName(registered.customName)) {
+          db.addOrUpdateClient({
+            cnpj: match.formatted,
+            customName: tomadorExtractedName,
+            razaoSocial: tomadorExtractedName,
+          });
+        }
+      } else if (role === 'PRESTADOR' && prestadorExtractedName && !isInvalidEntityName(prestadorExtractedName)) {
         entityName = prestadorExtractedName;
       } else {
         const nearName = extractNameFromSection(match.surroundingContext);
-        entityName = nearName || `Empresa ${match.formatted}`;
+        entityName =
+          nearName && !isInvalidEntityName(nearName) ? nearName : `Empresa ${match.formatted}`;
       }
     }
 
@@ -818,13 +1087,17 @@ export async function analyzeInvoicePDF(
       confidence = -10000;
       reason = 'Identificado como PRESTADOR/EMITENTE da nota (desqualificado como cliente).';
     } else {
-      if (registered) {
+      if (hasValidRegisteredName && registered) {
         confidence += 250;
         reason += `Cliente previamente cadastrado (${registered.customName}) (+250). `;
       }
       if (role === 'TOMADOR') {
         confidence += 180;
         reason += 'Localizado explicitamente na seção TOMADOR DE SERVIÇOS (+180). ';
+        if (entityName && !entityName.startsWith('Empresa ')) {
+          confidence += 40;
+          reason += 'Razão Social confirmada na seção TOMADOR (+40). ';
+        }
       } else {
         confidence += 40;
         reason += 'Documento válido encontrado no texto (+40). ';
@@ -860,11 +1133,15 @@ export async function analyzeInvoicePDF(
     });
   }
 
-  // Se o nome do arquivo trouxe um cliente válido e claro (ex: TREND COMUNICACAO, ARYZONA, CLUB AGENCIA, FELIPE GOIS MELO)
-  if (fileMeta.clientName && !fileMeta.clientName.toUpperCase().includes('RENE WILLIAN')) {
+  // Se o nome do arquivo trouxe um cliente válido e claro (nunca sobrepõe um Tomador real lido do PDF)
+  if (
+    fileMeta.clientName &&
+    !isInvalidEntityName(fileMeta.clientName) &&
+    !fileMeta.clientName.toUpperCase().includes('RENE WILLIAN')
+  ) {
     const fnClient = fileMeta.clientName;
     const registered = registeredClients.find(
-      (c) => c.customName.toUpperCase() === fnClient.toUpperCase()
+      (c) => !isInvalidEntityName(c.customName) && c.customName.toUpperCase() === fnClient.toUpperCase()
     );
 
     candidates.push({
@@ -872,18 +1149,24 @@ export async function analyzeInvoicePDF(
       cleanCnpj: cleanDocument(fileMeta.cnpjOrCpf || (tomador ? tomador.cleanCnpj : '')),
       name: registered ? registered.customName : fnClient,
       role: 'TOMADOR',
-      confidence: 190,
-      reason: `Identificado com alta precisão a partir do arquivo original "${fileName}" (+190).`,
+      confidence: hasText ? 120 : 190,
+      reason: `Identificado a partir do nome do arquivo original "${fileName}" (+${hasText ? 120 : 190}).`,
     });
-  } else if (tomadorExtractedName && !tomadorExtractedName.toUpperCase().includes('RENE WILLIAN')) {
+  }
+
+  if (
+    tomadorExtractedName &&
+    !isInvalidEntityName(tomadorExtractedName) &&
+    !tomadorExtractedName.toUpperCase().includes('RENE WILLIAN')
+  ) {
     // Se extraiu o nome do Tomador na seção do PDF mesmo sem CNPJ explícito
     candidates.push({
       cnpj: tomadorDocs.length > 0 ? tomadorDocs[0].formatted : '',
       cleanCnpj: tomadorDocs.length > 0 ? tomadorDocs[0].clean : '',
       name: tomadorExtractedName,
       role: 'TOMADOR',
-      confidence: 160,
-      reason: 'Razão Social extraída da seção de TOMADOR DE SERVIÇOS do PDF (+160).',
+      confidence: 165,
+      reason: 'Razão Social extraída da seção de TOMADOR DE SERVIÇOS do PDF (+165).',
     });
   }
 

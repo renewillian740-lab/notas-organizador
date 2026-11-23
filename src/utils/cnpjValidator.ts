@@ -236,10 +236,18 @@ export function extractMetadataFromFileName(fileName: string): FileNameMetadata 
     invoiceDate = `${dateMatch[1]}/${dateMatch[2]}/${dateMatch[3]}`;
   }
 
-  // 2. Extração de Valor Monetário no formato R$xxx,xx ou R$xxx.xx ou R$xxxx
-  const valueMatch = base.match(/R\$?\s*([\d\.,]+)/i);
+  // 2. Extração de Valor Monetário no formato R$xxx,xx, R$xxx.xx, R$xxxx ou R_800_00
+  const baseWithoutDate = dateMatch ? base.replace(dateMatch[0], '') : base;
+  const valueMatch = baseWithoutDate.match(/R(?:\$|_)\s*(\d+(?:[\._]\d{3})*(?:[,\._]\d{2})?|\d+[\.,]\d{2}|\d+)/i);
   if (valueMatch && valueMatch[1]) {
-    const rawVal = valueMatch[1].replace(/\./g, '').replace(',', '.');
+    let rawVal = valueMatch[1].replace(/^_+|_+$/g, '');
+    // Converte formato sanitizado R_800_00 ou R_1_500_00 -> 800.00 / 1500.00
+    if (/^\d+(?:_\d{3})*_\d{2}$/.test(rawVal)) {
+      const lastUnderscore = rawVal.lastIndexOf('_');
+      rawVal = rawVal.slice(0, lastUnderscore).replace(/_/g, '') + '.' + rawVal.slice(lastUnderscore + 1);
+    } else {
+      rawVal = rawVal.replace(/_/g, '').replace(/\./g, '').replace(',', '.');
+    }
     const num = parseFloat(rawVal);
     if (!isNaN(num) && num > 0) {
       invoiceValue = num;
@@ -263,11 +271,11 @@ export function extractMetadataFromFileName(fileName: string): FileNameMetadata 
   if (nfMatch) {
     center = center.substring(nfMatch[0].length);
   }
-  // Remove valor e tudo que vem depois
+  // Remove valor e tudo que vem depois (suporta R$ e R_ sanitizado)
   if (valueMatch) {
-    const vIndex = center.toUpperCase().indexOf('R$');
-    if (vIndex >= 0) {
-      center = center.substring(0, vIndex);
+    const valMarkerMatch = center.match(/(?:^|_)R(?:\$|_)\s*\d/i);
+    if (valMarkerMatch && valMarkerMatch.index !== undefined) {
+      center = center.substring(0, valMarkerMatch.index);
     }
   } else if (dateMatch) {
     const dIndex = center.indexOf(dateMatch[0]);
@@ -289,8 +297,9 @@ export function extractMetadataFromFileName(fileName: string): FileNameMetadata 
   // Normaliza o nome do cliente substituindo underscores por espaços
   if (center.length >= 2) {
     const cleanName = center.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
-    // Rejeita se for apenas números ou palavras reservadas
-    if (!/^\d+$/.test(cleanName) && !/^(NF|NOTA|PDF)$/i.test(cleanName)) {
+    // Rejeita se for apenas números, palavras reservadas ou rótulos de cabeçalho de PDF
+    const invalidFileNameClient = /^(NF|NFS-?E|NOTA|PDF|DANFSE|DANFE|MUNIC|MUNIC[ÍI]PIO|TOMADOR|PRESTADOR|ADQUIRENTE|FORNECEDOR|EMITENTE|DESTINAT[ÁA]RIO|CLIENTE|CLIENTE\s+DESCONHECIDO|OUTROS|N[ÃA]O\s+IDENTIFICADO)$/i;
+    if (!/^\d+$/.test(cleanName) && !invalidFileNameClient.test(cleanName)) {
       clientName = cleanName.toUpperCase();
     }
   }
