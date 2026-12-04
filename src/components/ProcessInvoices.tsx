@@ -414,7 +414,7 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
       const sampleFiles = await generateSampleInvoiceFiles();
       setSourceDirHandle(null);
       setSourceFiles(sampleFiles);
-      setSourceDirName('Notas de Demonstração (5 PDFs)');
+      setSourceDirName(`Notas de Demonstração (${sampleFiles.length} PDFs)`);
       await prepareItemsAndAnalyze(sampleFiles, true);
     } catch (e: any) {
       console.error(e);
@@ -1250,14 +1250,14 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-[#FAF9F7] dark:bg-[#1B1E24] border-b border-[#E6E6E1] dark:border-[#262930] text-zinc-500 dark:text-zinc-400 font-medium uppercase tracking-wider text-[11px]">
                 <tr>
-                  <th className="py-2.5 px-4">Arquivo</th>
-                  <th className="py-2.5 px-4">Subpasta Prevista</th>
-                  <th className="py-2.5 px-4">Cliente</th>
-                  <th className="py-2.5 px-4">NF</th>
-                  <th className="py-2.5 px-4">Emissão</th>
-                  <th className="py-2.5 px-4 text-right">Valor</th>
-                  <th className="py-2.5 px-4">Status</th>
-                  <th className="py-2.5 px-4 text-right">Ação</th>
+                  <th className="py-2.5 px-3">Arquivo</th>
+                  <th className="py-2.5 px-3">Subpasta Prevista</th>
+                  <th className="py-2.5 px-3">Cliente</th>
+                  <th className="py-2.5 px-2.5">NF</th>
+                  <th className="py-2.5 px-2.5">Emissão</th>
+                  <th className="py-2.5 px-2.5 text-right">Valor</th>
+                  <th className="py-2.5 px-2.5">Status</th>
+                  <th className="py-2.5 px-3 text-right">Ação</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFEFEA] dark:divide-[#23262E]">
@@ -1273,7 +1273,7 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
                       key={item.id}
                       className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/35 transition-colors"
                     >
-                      <td className="py-2.5 px-4 max-w-[180px]">
+                      <td className="py-2.5 px-3 max-w-[140px]">
                         <span
                           className="font-medium text-zinc-900 dark:text-zinc-100 block truncate"
                           title={item.originalFileName}
@@ -1284,7 +1284,7 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
                           <span className="text-[10px] text-zinc-500">Já no histórico</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 max-w-[200px]">
+                      <td className="py-2.5 px-3 max-w-[155px]">
                         <span
                           className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 block truncate"
                           title={item.destinationFilePath}
@@ -1292,19 +1292,19 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
                           {item.targetFolderPath}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 max-w-[160px]">
+                      <td className="py-2.5 px-3 max-w-[135px]">
                         <span className="font-medium text-zinc-800 dark:text-zinc-200 block truncate">
                           {clientName}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 font-mono text-zinc-700 dark:text-zinc-300">
+                      <td className="py-2.5 px-2.5 font-mono text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                         {num}
                       </td>
-                      <td className="py-2.5 px-4 text-zinc-600 dark:text-zinc-400 font-mono text-[11px] tabular-nums">
+                      <td className="py-2.5 px-2.5 text-zinc-600 dark:text-zinc-400 font-mono text-[11px] tabular-nums whitespace-nowrap">
                         {data}
                       </td>
                       <td
-                        className={`py-2.5 px-4 text-right font-medium tabular-nums ${
+                        className={`py-2.5 px-2.5 text-right font-medium tabular-nums whitespace-nowrap ${
                           item.extractedData &&
                           (!item.extractedData.valorTotal || item.extractedData.valorTotal <= 0)
                             ? 'text-amber-700 dark:text-amber-400 font-semibold'
@@ -1313,8 +1313,8 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
                       >
                         {valor}
                       </td>
-                      <td className="py-2.5 px-4">{getStatusBadge(item.status)}</td>
-                      <td className="py-2.5 px-4 text-right">
+                      <td className="py-2.5 px-2.5 whitespace-nowrap">{getStatusBadge(item.status)}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             id={`btn-view-pdf-proc-${item.id}`}

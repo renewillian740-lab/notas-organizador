@@ -104,7 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (onClose) onClose();
   };
 
-  const sidebarBody = (
+  const renderSidebarBody = (idPrefix: string) => (
     <aside className="w-60 h-full bg-[#F1F1EE] dark:bg-[#111317] text-zinc-700 dark:text-zinc-300 flex flex-col shrink-0 border-r border-[#E5E5E0] dark:border-[#262930] select-none">
       {/* Brand Header */}
       <div className="px-4 py-4 border-b border-[#E5E5E0] dark:border-[#262930] flex items-center justify-between">
@@ -161,7 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               return (
                 <button
                   key={item.id}
-                  id={`nav-btn-${item.id}`}
+                  id={`${idPrefix}nav-btn-${item.id}`}
                   onClick={() => handleSelect(item.id)}
                   className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer ${
                     isActive
@@ -206,7 +206,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="p-0.5 rounded-lg bg-[#E7E7E2] dark:bg-[#191C22] border border-[#DFDFD9] dark:border-[#262930] flex items-center gap-0.5">
           <button
             type="button"
-            id="theme-btn-light"
+            id={`${idPrefix}theme-btn-light`}
             onClick={() => setTheme('light')}
             title="Tema Claro"
             className={`flex-1 flex items-center justify-center gap-1 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
@@ -220,7 +220,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
           <button
             type="button"
-            id="theme-btn-dark"
+            id={`${idPrefix}theme-btn-dark`}
             onClick={() => setTheme('dark')}
             title="Tema Escuro"
             className={`flex-1 flex items-center justify-center gap-1 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
@@ -234,7 +234,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
           <button
             type="button"
-            id="theme-btn-system"
+            id={`${idPrefix}theme-btn-system`}
             onClick={() => setTheme('system')}
             title="Seguir Sistema Operacional"
             className={`px-2 py-1 rounded-md text-[11px] transition-colors cursor-pointer ${
@@ -257,7 +257,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {onOpenResetModal && (
           <button
             type="button"
-            id="sidebar-btn-reset-all"
+            id={`${idPrefix}sidebar-btn-reset-all`}
             onClick={() => {
               if (onClose) onClose();
               onOpenResetModal();
@@ -275,7 +275,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* Desktop persistent sidebar */}
-      <div className="hidden lg:flex h-full shrink-0">{sidebarBody}</div>
+      <div className="hidden lg:flex h-full shrink-0">{renderSidebarBody('')}</div>
 
       {/* Mobile / Tablet drawer */}
       {isOpen && (
@@ -284,7 +284,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="fixed inset-0 bg-zinc-950/50 backdrop-blur-[1px]"
             onClick={onClose}
           />
-          <div className="relative z-10 h-full">{sidebarBody}</div>
+          <div className="relative z-10 h-full">{renderSidebarBody('mobile-')}</div>
         </div>
       )}
     </>

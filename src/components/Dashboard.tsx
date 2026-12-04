@@ -331,11 +331,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FAF9F7] dark:bg-[#1B1E24] border-b border-[#E6E6E1] dark:border-[#262930] text-zinc-500 dark:text-zinc-400 font-medium uppercase tracking-wider text-[11px]">
                   <tr>
-                    <th className="py-2.5 px-4">Nota / Cliente</th>
-                    <th className="py-2.5 px-4">Emissão</th>
-                    <th className="py-2.5 px-4 text-right">Valor</th>
-                    <th className="py-2.5 px-4">Status</th>
-                    <th className="py-2.5 px-4 text-right">Ações</th>
+                    <th className="py-2.5 px-3">Nota / Cliente</th>
+                    <th className="py-2.5 px-2.5">Emissão</th>
+                    <th className="py-2.5 px-2.5 text-right">Valor</th>
+                    <th className="py-2.5 px-2.5">Status</th>
+                    <th className="py-2.5 px-3 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EFEFEA] dark:divide-[#23262E]">
@@ -345,7 +345,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         key={item.id}
                         className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/35 transition-colors"
                       >
-                        <td className="py-2.5 px-4 max-w-[240px]">
+                        <td className="py-2.5 px-3 max-w-[175px]">
                           <span className="font-medium text-zinc-900 dark:text-zinc-100 block truncate">
                             {item.clientName}
                           </span>
@@ -356,14 +356,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             NF {item.invoiceNumber || 'S/N'} • {item.generatedFileName}
                           </span>
                         </td>
-                        <td className="py-2.5 px-4 text-zinc-600 dark:text-zinc-400 tabular-nums font-mono text-[11px]">
+                        <td className="py-2.5 px-2.5 text-zinc-600 dark:text-zinc-400 tabular-nums font-mono text-[11px] whitespace-nowrap">
                           {item.invoiceDate}
                         </td>
-                        <td className="py-2.5 px-4 text-right font-medium text-zinc-900 dark:text-zinc-100 tabular-nums">
+                        <td className="py-2.5 px-2.5 text-right font-medium text-zinc-900 dark:text-zinc-100 tabular-nums whitespace-nowrap">
                           {item.invoiceValueFormatted}
                         </td>
-                        <td className="py-2.5 px-4">
-                          <div className="flex items-center gap-1.5">
+                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                          <div className="flex items-center gap-1">
                             {getStatusBadge(item.status)}
                             <button
                               type="button"
@@ -383,7 +383,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             </button>
                           </div>
                         </td>
-                        <td className="py-2.5 px-4 text-right">
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
                             <button
                               id={`btn-dash-view-pdf-${item.id}`}

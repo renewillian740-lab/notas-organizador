@@ -220,13 +220,13 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({ onDataChanged }) => {
           <table className="w-full text-left text-xs">
             <thead className="bg-[#FAF9F7] dark:bg-[#1B1E24] border-b border-[#E6E6E1] dark:border-[#262930] text-zinc-500 dark:text-zinc-400 font-medium uppercase tracking-wider text-[11px]">
               <tr>
-                <th className="py-2.5 px-4">Cliente</th>
-                <th className="py-2.5 px-4">CNPJ</th>
-                <th className="py-2.5 px-4">Razão Social</th>
-                <th className="py-2.5 px-4 text-center">Notas</th>
-                <th className="py-2.5 px-4 text-right">Participação</th>
-                <th className="py-2.5 px-4 text-right">Faturamento</th>
-                <th className="py-2.5 px-4 text-right">Ações</th>
+                <th className="py-2.5 px-3">Cliente</th>
+                <th className="py-2.5 px-3">CNPJ</th>
+                <th className="py-2.5 px-3 hidden xl:table-cell">Razão Social</th>
+                <th className="py-2.5 px-3 text-center">Notas</th>
+                <th className="py-2.5 px-3 text-right">Part.</th>
+                <th className="py-2.5 px-3 text-right">Faturamento</th>
+                <th className="py-2.5 px-3 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFEFEA] dark:divide-[#23262E]">
@@ -241,7 +241,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({ onDataChanged }) => {
 
                   return (
                     <tr key={client.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/35 transition-colors">
-                      <td className="py-2.5 px-4">
+                      <td className="py-2.5 px-3 max-w-[220px]">
                         <div className="flex items-center gap-2.5">
                           <div className="w-7 h-7 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-semibold text-xs flex items-center justify-center shrink-0">
                             {initial}
@@ -258,24 +258,24 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({ onDataChanged }) => {
                           </div>
                         </div>
                       </td>
-                      <td className="py-2.5 px-4 font-mono text-zinc-600 dark:text-zinc-400 text-[11px]">
+                      <td className="py-2.5 px-3 font-mono text-zinc-600 dark:text-zinc-400 text-[11px] whitespace-nowrap">
                         {client.cnpj}
                       </td>
-                      <td className="py-2.5 px-4 text-zinc-600 dark:text-zinc-400 max-w-xs truncate">
+                      <td className="py-2.5 px-3 text-zinc-600 dark:text-zinc-400 max-w-[180px] truncate hidden xl:table-cell">
                         {client.razaoSocial || '-'}
                       </td>
-                      <td className="py-2.5 px-4 text-center tabular-nums">
+                      <td className="py-2.5 px-3 text-center tabular-nums">
                         <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
                           {stats.notesCount}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 text-right text-zinc-500 tabular-nums">
+                      <td className="py-2.5 px-3 text-right text-zinc-500 tabular-nums whitespace-nowrap">
                         {share}%
                       </td>
-                      <td className="py-2.5 px-4 text-right font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      <td className="py-2.5 px-3 text-right font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
                         {formatBRL(stats.totalValue)}
                       </td>
-                      <td className="py-2.5 px-4 text-right">
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             id={`btn-edit-client-${client.cleanCnpj}`}

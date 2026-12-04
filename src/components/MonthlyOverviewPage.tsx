@@ -315,20 +315,20 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
                     <table className="w-full text-left text-xs">
                       <thead className="bg-[#FAF9F7] dark:bg-[#1B1E24] border-b border-[#E6E6E1] dark:border-[#262930] text-zinc-500 dark:text-zinc-400 font-medium uppercase tracking-wider text-[11px]">
                         <tr>
-                          <th className="py-2.5 px-4">Arquivo</th>
-                          <th className="py-2.5 px-4">Cliente</th>
-                          <th className="py-2.5 px-4">NF</th>
-                          <th className="py-2.5 px-4">Emissão</th>
-                          <th className="py-2.5 px-4 text-right">Valor</th>
-                          <th className="py-2.5 px-4">Status</th>
-                          <th className="py-2.5 px-4 text-right">Ações</th>
+                          <th className="py-2.5 px-3">Arquivo</th>
+                          <th className="py-2.5 px-3">Cliente</th>
+                          <th className="py-2.5 px-2.5">NF</th>
+                          <th className="py-2.5 px-2.5">Emissão</th>
+                          <th className="py-2.5 px-2.5 text-right">Valor</th>
+                          <th className="py-2.5 px-2.5">Status</th>
+                          <th className="py-2.5 px-3 text-right">Ações</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EFEFEA] dark:divide-[#23262E]">
                         {filteredMonthRecords.length > 0 ? (
                           filteredMonthRecords.map((item) => (
                             <tr key={item.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/35">
-                              <td className="py-2.5 px-4 max-w-xs">
+                              <td className="py-2.5 px-3 max-w-[180px]">
                                 <span
                                   className="font-medium text-zinc-900 dark:text-zinc-100 block truncate"
                                   title={item.generatedFileName}
@@ -339,25 +339,25 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
                                   {item.originalFileName}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-4">
-                                <span className="font-medium text-zinc-800 dark:text-zinc-200 block truncate max-w-[200px]">
+                              <td className="py-2.5 px-3 max-w-[170px]">
+                                <span className="font-medium text-zinc-800 dark:text-zinc-200 block truncate">
                                   {item.clientName}
                                 </span>
-                                <span className="text-[11px] text-zinc-500 font-mono block">
+                                <span className="text-[11px] text-zinc-500 font-mono block truncate">
                                   {item.cnpj || '-'}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-4 font-mono text-zinc-700 dark:text-zinc-300">
+                              <td className="py-2.5 px-2.5 font-mono text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                                 {item.invoiceNumber || 'S/N'}
                               </td>
-                              <td className="py-2.5 px-4 text-zinc-600 dark:text-zinc-400 font-mono text-[11px] tabular-nums">
+                              <td className="py-2.5 px-2.5 text-zinc-600 dark:text-zinc-400 font-mono text-[11px] tabular-nums whitespace-nowrap">
                                 {item.invoiceDate}
                               </td>
-                              <td className="py-2.5 px-4 text-right font-medium text-zinc-900 dark:text-zinc-100 tabular-nums">
+                              <td className="py-2.5 px-2.5 text-right font-medium text-zinc-900 dark:text-zinc-100 tabular-nums whitespace-nowrap">
                                 {item.invoiceValueFormatted}
                               </td>
-                              <td className="py-2.5 px-4">{getStatusBadge(item.status)}</td>
-                              <td className="py-2.5 px-4 text-right">
+                              <td className="py-2.5 px-2.5 whitespace-nowrap">{getStatusBadge(item.status)}</td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
                                 <div className="flex items-center justify-end gap-1">
                                   <button
                                     id={`btn-month-view-pdf-${item.id}`}
