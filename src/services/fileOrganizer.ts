@@ -222,7 +222,6 @@ export async function createAccountantPackageZip(
     'CNPJ',
     'Valor NF (R$)',
     `Imposto Estimado (${taxRate.toFixed(1)}%)`,
-    'Recebido',
     'Arquivo Padronizado',
   ];
 
@@ -243,7 +242,6 @@ export async function createAccountantPackageZip(
       `"${r.cnpj || ''}"`,
       val.toFixed(2).replace('.', ','),
       tax.toFixed(2).replace('.', ','),
-      `"${r.isPaid ? 'Sim' : 'Em aberto'}"`,
       `"${(r.generatedFileName || r.originalFileName).replace(/"/g, '""')}"`,
     ].join(';');
   });

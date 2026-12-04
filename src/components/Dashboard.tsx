@@ -7,8 +7,6 @@ import {
   FolderKanban,
   ChevronRight,
   Calculator,
-  CheckCircle2,
-  CircleDollarSign,
 } from 'lucide-react';
 import { HistoryRecord } from '../types';
 import { PdfViewerModal } from './PdfViewerModal';
@@ -27,7 +25,6 @@ interface DashboardProps {
   onNavigateTab: (tab: AppTabId) => void;
   onViewInvoiceDetails: (record: HistoryRecord) => void;
   onLoadSamples: () => void;
-  onDataChanged?: () => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -39,7 +36,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onNavigateTab,
   onViewInvoiceDetails,
   onLoadSamples,
-  onDataChanged,
 }) => {
   const [selectedPdfToView, setSelectedPdfToView] = useState<HistoryRecord | null>(null);
   const [selectedYear, setSelectedYear] = useState<string>('ALL');
@@ -77,11 +73,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
     [scopedHistory]
   );
 
-  const receivedTotal = useMemo(
-    () => scopedHistory.filter((h) => h.isPaid).reduce((sum, h) => sum + (h.invoiceValue || 0), 0),
-    [scopedHistory]
+  const netRevenueScoped = useMemo(
+    () => totalRevenueScoped * (1 - taxRate / 100),
+    [totalRevenueScoped, taxRate]
   );
-  const openTotal = Math.max(0, totalRevenueScoped - receivedTotal);
 
   const latestGroup = allMonthlyGroups[0] || null;
   const nextDasEstimate = latestGroup ? latestGroup.totalValue * (taxRate / 100) : 0;
@@ -106,11 +101,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
       .sort((a, b) => b.total - a.total)
       .slice(0, 5);
   }, [scopedHistory]);
-
-  const handleTogglePaid = (id: string) => {
-    db.toggleInvoicePaid(id);
-    onDataChanged?.();
-  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -183,7 +173,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <FolderUp className="w-3.5 h-3.5 text-zinc-500" />
-            <span>Importar lote</span>
+            <span>Subir dados</span>
           </button>
 
           <button
@@ -192,7 +182,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 transition-colors cursor-pointer"
           >
             <FolderKanban className="w-3.5 h-3.5" />
-            <span>Organizar pastas</span>
+            <span>Importar Nota Fiscal</span>
           </button>
         </div>
       </div>
@@ -246,13 +236,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
         <div className="p-4 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
           <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
-            Recebido no Caixa
+            Sobra Líquida Estimada
           </span>
           <div className="text-2xl font-semibold tracking-tight text-emerald-700 dark:text-emerald-400 tabular-nums">
-            {formatBRL(receivedTotal)}
+            {formatBRL(netRevenueScoped)}
           </div>
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-            Em aberto: <strong className="text-zinc-700 dark:text-zinc-300 font-medium">{formatBRL(openTotal)}</strong>
+            Livre após {taxRate.toFixed(1).replace('.', ',')}% de imposto
           </div>
         </div>
 
@@ -363,25 +353,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                           {item.invoiceValueFormatted}
                         </td>
                         <td className="py-2.5 px-2.5 whitespace-nowrap">
-                          <div className="flex items-center gap-1">
-                            {getStatusBadge(item.status)}
-                            <button
-                              type="button"
-                              onClick={() => handleTogglePaid(item.id)}
-                              title={item.isPaid ? 'Recebida (clique para marcar em aberto)' : 'Marcar como recebida'}
-                              className={`p-1 rounded transition-colors cursor-pointer ${
-                                item.isPaid
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
-                              }`}
-                            >
-                              {item.isPaid ? (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                              ) : (
-                                <CircleDollarSign className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          </div>
+                          {getStatusBadge(item.status)}
                         </td>
                         <td className="py-2.5 px-3 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
@@ -411,7 +383,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                           Nenhuma nota fiscal processada ainda
                         </p>
                         <p className="text-[11px] mt-0.5">
-                          Selecione uma pasta em &quot;Organizar pastas&quot; ou clique em &quot;Exemplos&quot;.
+                          Selecione uma pasta em &quot;Importar Nota Fiscal&quot; ou clique em &quot;Exemplos&quot;.
                         </p>
                       </td>
                     </tr>
@@ -428,7 +400,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="p-5 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Pastas do Mac
+                Importar &amp; Organizar no Mac
               </span>
               <FolderKanban className="w-4 h-4 text-zinc-400" />
             </div>
@@ -442,7 +414,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onClick={() => onNavigateTab('process')}
               className="w-full py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 text-xs font-semibold transition-colors cursor-pointer"
             >
-              {lastFolderName ? 'Ir para Organizar Pastas' : 'Selecionar Pasta Agora'}
+              Importar Nota Fiscal
             </button>
           </div>
 

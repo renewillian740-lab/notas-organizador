@@ -319,7 +319,7 @@ export const UploadDataPage: React.FC<UploadDataPageProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Importar Lote</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Subir Dados</h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             Alimente o histórico, os gráficos mensais e a previsão de impostos sem alterar arquivos em disco.
           </p>

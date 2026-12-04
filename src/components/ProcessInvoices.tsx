@@ -822,10 +822,10 @@ export const ProcessInvoices: React.FC<ProcessInvoicesProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Organizar Pastas
+            Importar Nota Fiscal
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Selecione a pasta do Mac com suas notas em PDF para extrair dados, renomear e separar por mês e cliente.
+            Selecione a pasta do Mac com suas notas em PDF para ler, renomear e organizar automaticamente por mês e cliente.
           </p>
         </div>
 

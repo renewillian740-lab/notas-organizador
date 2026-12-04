@@ -63,13 +63,6 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
     });
   }, [activeGroup, searchInMonth, statusFilter]);
 
-  const receivedMonthTotal = useMemo(() => {
-    if (!activeGroup) return 0;
-    return activeGroup.records
-      .filter((r) => r.isPaid)
-      .reduce((sum, r) => sum + (r.invoiceValue || 0), 0);
-  }, [activeGroup]);
-
   const handleExportPackage = async () => {
     if (!activeGroup) return;
     setExportingZip(true);
@@ -164,14 +157,14 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
               Nenhuma nota fiscal processada
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Processe notas na aba &quot;Organizar Pastas&quot; ou carregue exemplos para acompanhar os meses.
+              Processe notas na aba &quot;Importar Nota Fiscal&quot; ou carregue exemplos para acompanhar os meses.
             </p>
           </div>
           <button
             onClick={() => onNavigateTab('process')}
             className="px-4 py-2 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
           >
-            Organizar pastas agora
+            Importar Nota Fiscal
           </button>
         </div>
       ) : (
@@ -223,20 +216,20 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
                   <div className="text-2xl font-semibold tracking-tight text-amber-700 dark:text-amber-400 tabular-nums">
                     {formatBRL(activeGroup.totalValue * (defaultRate / 100))}
                   </div>
-                  <span className="text-[11px] text-zinc-500 block tabular-nums">
-                    Líquido: {formatBRL(activeGroup.totalValue * (1 - defaultRate / 100))}
+                  <span className="text-[11px] text-zinc-500 block">
+                    Vencimento dia 20 do mês seguinte
                   </span>
                 </div>
 
                 <div className="p-4 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-1">
                   <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    Recebido no Mês
+                    Sobra Líquida
                   </span>
                   <div className="text-2xl font-semibold tracking-tight text-emerald-700 dark:text-emerald-400 tabular-nums">
-                    {formatBRL(receivedMonthTotal)}
+                    {formatBRL(activeGroup.totalValue * (1 - defaultRate / 100))}
                   </div>
                   <span className="text-[11px] text-zinc-500 block tabular-nums">
-                    A receber: {formatBRL(Math.max(0, activeGroup.totalValue - receivedMonthTotal))}
+                    {(100 - defaultRate).toFixed(1).replace('.', ',')}% livre após imposto
                   </span>
                 </div>
 

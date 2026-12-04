@@ -38,8 +38,8 @@ const TAB_TITLES: Record<AppTabId, string> = {
   dashboard: 'Dashboard',
   monthly: 'Visão Mensal',
   taxes: 'Impostos (DAS)',
-  process: 'Organizar Pastas',
-  upload: 'Importar Lote',
+  process: 'Importar Nota Fiscal',
+  upload: 'Subir Dados',
   clients: 'Clientes',
   history: 'Histórico',
   settings: 'Configurações',
@@ -130,7 +130,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 cursor-pointer shrink-0"
             >
               <FolderKanban className="w-3.5 h-3.5" />
-              <span>Organizar</span>
+              <span>Importar NF</span>
             </button>
           )}
         </header>
@@ -148,7 +148,6 @@ export default function App() {
                 onNavigateTab={setCurrentTab}
                 onViewInvoiceDetails={(item) => setSelectedDetailRecord(item)}
                 onLoadSamples={() => setCurrentTab('process')}
-                onDataChanged={refreshGlobalState}
               />
             )}
 

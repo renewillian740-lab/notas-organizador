@@ -74,11 +74,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         {
           id: 'process',
-          label: 'Organizar Pastas',
+          label: 'Importar Nota Fiscal',
           icon: FolderKanban,
           badge: pendingReviewCount > 0 ? { text: `${pendingReviewCount}`, variant: 'amber' } : null,
         },
-        { id: 'upload', label: 'Importar Lote', icon: FolderUp },
+        { id: 'upload', label: 'Subir Dados', icon: FolderUp },
         {
           id: 'history',
           label: 'Histórico',
