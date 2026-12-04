@@ -1,20 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import {
-  CalendarDays,
-  DollarSign,
   FileText,
-  TrendingUp,
   Download,
-  Users,
-  ChevronRight,
-  Filter,
-  CheckCircle2,
-  AlertTriangle,
-  FileCheck2,
-  Building2,
   Eye,
   Calculator,
   Search,
+  Package,
 } from 'lucide-react';
 import { HistoryRecord } from '../types';
 import {
@@ -23,13 +14,16 @@ import {
   exportMonthlyGroupCSV,
   formatBRL,
 } from '../utils/monthUtils';
+import { createAccountantPackageZip, triggerBlobDownload } from '../services/fileOrganizer';
 import { PdfViewerModal } from './PdfViewerModal';
+import { RevenueChart } from './RevenueChart';
 import { db } from '../services/db';
+import { AppTabId } from './Sidebar';
 
 interface MonthlyOverviewPageProps {
   history: HistoryRecord[];
   onViewInvoiceDetails: (record: HistoryRecord) => void;
-  onNavigateTab: (tab: 'dashboard' | 'process' | 'upload' | 'clients' | 'history' | 'settings' | 'monthly' | 'taxes') => void;
+  onNavigateTab: (tab: AppTabId) => void;
 }
 
 export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
@@ -41,71 +35,75 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
   const [searchInMonth, setSearchInMonth] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selectedPdfToView, setSelectedPdfToView] = useState<HistoryRecord | null>(null);
+  const [exportingZip, setExportingZip] = useState(false);
 
-  // Agrupa todo o histórico por mês
-  const monthlyGroups = useMemo(() => {
-    return groupHistoryByMonth(history);
-  }, [history]);
+  const defaultRate = db.getSettings().defaultTaxRate ?? 6.0;
+  const monthlyGroups = useMemo(() => groupHistoryByMonth(history), [history]);
 
-  // Determina o mês selecionado
   const activeGroup = useMemo<MonthlyGroup | null>(() => {
     if (monthlyGroups.length === 0) return null;
-    if (selectedMonthKey === 'LATEST') {
-      return monthlyGroups[0];
-    }
+    if (selectedMonthKey === 'LATEST') return monthlyGroups[0];
     return monthlyGroups.find((g) => g.monthKey === selectedMonthKey) || monthlyGroups[0];
   }, [monthlyGroups, selectedMonthKey]);
 
-  // Estatísticas globais consolidadas
-  const totalLifetimeValue = useMemo(() => {
-    return history.reduce((sum, h) => sum + (h.invoiceValue || 0), 0);
-  }, [history]);
-
-  // Determina o valor máximo de mês para dimensionar as barras de comparação
-  const maxMonthValue = useMemo(() => {
-    if (monthlyGroups.length === 0) return 1;
-    return Math.max(...monthlyGroups.map((g) => g.totalValue), 1);
-  }, [monthlyGroups]);
-
-  // Filtra as notas dentro do mês ativo
   const filteredMonthRecords = useMemo(() => {
     if (!activeGroup) return [];
     return activeGroup.records.filter((rec) => {
+      const q = searchInMonth.toLowerCase();
       const matchesSearch =
-        searchInMonth === '' ||
-        rec.clientName.toLowerCase().includes(searchInMonth.toLowerCase()) ||
-        rec.originalFileName.toLowerCase().includes(searchInMonth.toLowerCase()) ||
-        rec.generatedFileName.toLowerCase().includes(searchInMonth.toLowerCase()) ||
+        q === '' ||
+        rec.clientName.toLowerCase().includes(q) ||
+        rec.originalFileName.toLowerCase().includes(q) ||
+        rec.generatedFileName.toLowerCase().includes(q) ||
         (rec.invoiceNumber && rec.invoiceNumber.includes(searchInMonth)) ||
         (rec.cnpj && rec.cnpj.includes(searchInMonth));
 
       const matchesStatus = statusFilter === 'ALL' || rec.status === statusFilter;
-
       return matchesSearch && matchesStatus;
     });
   }, [activeGroup, searchInMonth, statusFilter]);
 
-  const getStatusText = (status: string) => {
+  const receivedMonthTotal = useMemo(() => {
+    if (!activeGroup) return 0;
+    return activeGroup.records
+      .filter((r) => r.isPaid)
+      .reduce((sum, r) => sum + (r.invoiceValue || 0), 0);
+  }, [activeGroup]);
+
+  const handleExportPackage = async () => {
+    if (!activeGroup) return;
+    setExportingZip(true);
+    try {
+      const { blob } = await createAccountantPackageZip(activeGroup, defaultRate);
+      triggerBlobDownload(blob, `Fechamento_${activeGroup.monthKey}_Contador.zip`);
+    } catch (err: any) {
+      alert('Erro ao gerar pacote do contador: ' + err.message);
+    } finally {
+      setExportingZip(false);
+    }
+  };
+
+  const getStatusBadge = (status: string) => {
     switch (status) {
       case 'PROCESSADO':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            Processado
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            Processada
           </span>
         );
       case 'REVISAR':
       case 'PENDENTE':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
             Revisão
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70">
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
             Erro
           </span>
         );
@@ -113,67 +111,75 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
   };
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-6 text-slate-900 dark:text-slate-100 animate-in fade-in duration-200">
-      {/* Header Minimalista */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5 text-zinc-900 dark:text-zinc-100">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
             Visão Mensal
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Organização de faturamento e volume de notas fiscais emitidas por mês de competência.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Fechamento por competência, comparativo mensal e exportação para o contador.
           </p>
         </div>
 
         {activeGroup && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               id="btn-calc-taxes-from-monthly"
               onClick={() => onNavigateTab('taxes')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
-              <Calculator className="w-3.5 h-3.5 text-slate-500" />
-              <span>Calcular impostos</span>
+              <Calculator className="w-3.5 h-3.5 text-zinc-500" />
+              <span>Impostos ({defaultRate}%)</span>
             </button>
 
             <button
               id="btn-export-active-month-csv"
               onClick={() => exportMonthlyGroupCSV(activeGroup)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
-              <span>Exportar ({activeGroup.shortLabel})</span>
+              <Download className="w-3.5 h-3.5 text-zinc-500" />
+              <span>CSV ({activeGroup.shortLabel})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportPackage}
+              disabled={exportingZip}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 transition-colors disabled:opacity-40 cursor-pointer"
+            >
+              <Package className="w-3.5 h-3.5" />
+              <span>{exportingZip ? 'Gerando...' : 'Pacote do Contador (.zip)'}</span>
             </button>
           </div>
         )}
       </div>
 
       {monthlyGroups.length === 0 ? (
-        <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
-          <FileText className="w-8 h-8 mx-auto text-slate-400 opacity-40" />
+        <div className="p-12 text-center bg-white dark:bg-[#16181D] rounded-xl border border-[#E6E6E1] dark:border-[#262930] space-y-3">
+          <FileText className="w-7 h-7 mx-auto text-zinc-400 opacity-40" />
           <div className="space-y-1 max-w-sm mx-auto">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               Nenhuma nota fiscal processada
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Processe notas fiscais na aba &quot;Processar notas&quot; ou carregue exemplos para visualizar o fechamento mensal.
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Processe notas na aba &quot;Organizar Pastas&quot; ou carregue exemplos para acompanhar os meses.
             </p>
           </div>
-          <div className="pt-2">
-            <button
-              onClick={() => onNavigateTab('process')}
-              className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
-            >
-              Processar notas agora
-            </button>
-          </div>
+          <button
+            onClick={() => onNavigateTab('process')}
+            className="px-4 py-2 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            Organizar pastas agora
+          </button>
         </div>
       ) : (
         <>
-          {/* Barra de Seleção de Mês Unificada */}
-          <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4 overflow-x-auto scrollbar-none">
+          {/* Month Pills */}
+          <div className="p-2.5 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] flex items-center justify-between gap-3 overflow-x-auto">
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-xs font-medium text-slate-500 px-1">Competência:</span>
+              <span className="text-xs font-medium text-zinc-500 px-1.5">Competência:</span>
               {monthlyGroups.map((group) => {
                 const isSelected = activeGroup?.monthKey === group.monthKey;
                 return (
@@ -181,240 +187,122 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
                     key={group.monthKey}
                     id={`btn-month-tab-${group.monthKey}`}
                     onClick={() => setSelectedMonthKey(group.monthKey)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer shrink-0 ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0 tabular-nums ${
                       isSelected
-                        ? 'bg-blue-600 text-white font-bold shadow-xs shadow-blue-500/30'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 font-semibold'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                     }`}
                   >
-                    <span>{group.label}</span>
-                    <span className="ml-1.5 opacity-80 font-mono text-[11px]">
-                      ({group.totalInvoices})
-                    </span>
+                    {group.label} ({group.totalInvoices})
                   </button>
                 );
               })}
-            </div>
-
-            <div className="text-xs text-slate-400 shrink-0 font-medium hidden md:block">
-              {monthlyGroups.length} {monthlyGroups.length === 1 ? 'mês cadastrado' : 'meses cadastrados'}
             </div>
           </div>
 
           {activeGroup && (
             <>
-              {/* Hero Card com Métricas e Ícones Coloridos */}
-              <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800">
-                  {/* Faturamento (Esmeralda) */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                        Faturamento de {activeGroup.shortLabel}
-                      </span>
-                      <div className="w-6 h-6 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                        <DollarSign className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-                    <div className="text-2xl font-extrabold tracking-tight text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
-                      {activeGroup.totalValueFormatted}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {activeGroup.label}
-                    </div>
+              {/* 4 KPI Strip for Active Month */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="p-4 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-1">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                    Faturamento ({activeGroup.shortLabel})
+                  </span>
+                  <div className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 tabular-nums">
+                    {activeGroup.totalValueFormatted}
                   </div>
+                  <span className="text-[11px] text-zinc-500 block tabular-nums">
+                    {activeGroup.totalInvoices} {activeGroup.totalInvoices === 1 ? 'nota' : 'notas'} • Ticket {activeGroup.averageValueFormatted}
+                  </span>
+                </div>
 
-                  {/* Notas Emitidas (Azul) */}
-                  <div className="pt-4 sm:pt-0 sm:pl-6 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-blue-800 dark:text-blue-300">
-                        Notas emitidas
-                      </span>
-                      <div className="w-6 h-6 rounded-lg bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                        <FileText className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-                    <div className="text-2xl font-extrabold text-blue-700 dark:text-blue-300 font-mono tabular-nums">
-                      {activeGroup.totalInvoices}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {activeGroup.processedCount} processadas com sucesso
-                    </div>
+                <div className="p-4 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-1">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                    Imposto Estimado ({defaultRate}%)
+                  </span>
+                  <div className="text-2xl font-semibold tracking-tight text-amber-700 dark:text-amber-400 tabular-nums">
+                    {formatBRL(activeGroup.totalValue * (defaultRate / 100))}
                   </div>
+                  <span className="text-[11px] text-zinc-500 block tabular-nums">
+                    Líquido: {formatBRL(activeGroup.totalValue * (1 - defaultRate / 100))}
+                  </span>
+                </div>
 
-                  {/* Ticket Médio (Roxo) */}
-                  <div className="pt-4 sm:pt-0 sm:pl-6 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-purple-800 dark:text-purple-300">
-                        Ticket médio
-                      </span>
-                      <div className="w-6 h-6 rounded-lg bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-                        <TrendingUp className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-                    <div className="text-2xl font-extrabold text-purple-700 dark:text-purple-300 font-mono tabular-nums">
-                      {activeGroup.averageValueFormatted}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      Média por nota emitida
-                    </div>
+                <div className="p-4 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-1">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                    Recebido no Mês
+                  </span>
+                  <div className="text-2xl font-semibold tracking-tight text-emerald-700 dark:text-emerald-400 tabular-nums">
+                    {formatBRL(receivedMonthTotal)}
                   </div>
+                  <span className="text-[11px] text-zinc-500 block tabular-nums">
+                    A receber: {formatBRL(Math.max(0, activeGroup.totalValue - receivedMonthTotal))}
+                  </span>
+                </div>
 
-                  {/* Tomadores / Clientes (Índigo) */}
-                  <div className="pt-4 sm:pt-0 sm:pl-6 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-indigo-800 dark:text-indigo-300">
-                        Clientes atendidos
-                      </span>
-                      <div className="w-6 h-6 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                        <Users className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-                    <div className="text-2xl font-extrabold text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
-                      {activeGroup.topClients.length}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      Empresas com notas no período
-                    </div>
+                <div className="p-4 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-1">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                    Clientes no Período
+                  </span>
+                  <div className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 tabular-nums">
+                    {activeGroup.topClients.length}
                   </div>
+                  <span className="text-[11px] text-zinc-500 block truncate">
+                    {activeGroup.topClients[0]
+                      ? `Maior: ${activeGroup.topClients[0].clientName}`
+                      : 'Sem clientes'}
+                  </span>
                 </div>
               </div>
 
-              {/* Banner de Imposto Estimado do Mês (Âmbar) */}
-              {(() => {
-                const defaultRate = db.getSettings().defaultTaxRate ?? 6.0;
-                const estTaxMonth = activeGroup.totalValue * (defaultRate / 100);
-                const estNetMonth = activeGroup.totalValue - estTaxMonth;
-                return (
-                  <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-white dark:to-slate-900 border border-amber-300/80 dark:border-amber-800/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                        <Calculator className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-amber-900 dark:text-amber-200 uppercase tracking-wide">
-                            Previsão de Impostos ({activeGroup.label})
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-semibold font-mono">
-                            {defaultRate}%
-                          </span>
-                        </div>
-                        <p className="text-xs text-amber-800/80 dark:text-amber-300/80 mt-0.5">
-                          Imposto estimado: <strong className="text-amber-700 dark:text-amber-300 font-mono">{formatBRL(estTaxMonth)}</strong> | Sobra líquida aproximada: <strong className="text-emerald-600 dark:text-emerald-400 font-mono">{formatBRL(estNetMonth)}</strong>
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab('taxes')}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white transition-colors cursor-pointer shadow-xs shrink-0 flex items-center gap-1.5"
-                    >
-                      <Calculator className="w-3.5 h-3.5" />
-                      <span>Simular completo</span>
-                    </button>
-                  </div>
-                );
-              })()}
-
-              {/* Comparativo Mês a Mês */}
+              {/* Comparativo Gráfico */}
               {monthlyGroups.length > 1 && (
-                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div className="p-5 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-3">
                   <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Comparativo Mês a Mês
-                      </h3>
-                      <p className="text-xs text-slate-400">
-                        Distribuição do faturamento entre as competências
-                      </p>
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      Total:{' '}
-                      <strong className="text-slate-900 dark:text-white font-mono tabular-nums">
-                        {formatBRL(totalLifetimeValue)}
-                      </strong>
-                    </div>
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                      Comparativo Mensal
+                    </h3>
+                    <span className="text-xs text-zinc-500">Clique em uma barra para alternar o mês</span>
                   </div>
-
-                  <div className="space-y-2 pt-1">
-                    {monthlyGroups.map((group) => {
-                      const isCurrentActive = group.monthKey === activeGroup.monthKey;
-                      const percentage = Math.max(
-                        Math.round((group.totalValue / maxMonthValue) * 100),
-                        4
-                      );
-
-                      return (
-                        <div
-                          key={`compare-${group.monthKey}`}
-                          onClick={() => setSelectedMonthKey(group.monthKey)}
-                          className={`p-2.5 rounded-xl cursor-pointer transition-colors ${
-                            isCurrentActive
-                              ? 'bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-xs mb-1.5">
-                            <span className={`font-medium ${isCurrentActive ? 'text-blue-900 dark:text-blue-200 font-bold' : 'text-slate-600 dark:text-slate-400'}`}>
-                              {group.label}
-                            </span>
-                            <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
-                              <span className="text-slate-400 text-[11px]">
-                                {group.totalInvoices} {group.totalInvoices === 1 ? 'nota' : 'notas'}
-                              </span>
-                              <span className="font-semibold text-slate-900 dark:text-white">
-                                {group.totalValueFormatted}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-300 ${
-                                isCurrentActive ? 'bg-gradient-to-r from-blue-500 to-indigo-600 shadow-xs' : 'bg-slate-300 dark:bg-slate-700'
-                              }`}
-                              style={{ width: `${percentage}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <RevenueChart
+                    groups={monthlyGroups}
+                    taxRate={defaultRate}
+                    selectedMonthKey={activeGroup.monthKey}
+                    onSelectMonth={(key) => setSelectedMonthKey(key)}
+                  />
                 </div>
               )}
 
-              {/* Tabela de Notas Fiscais do Mês */}
+              {/* Tabela de Notas do Mês */}
               <div className="space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Notas Fiscais de {activeGroup.label}
+                    <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                      Notas de {activeGroup.label}
                     </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {filteredMonthRecords.length} de {activeGroup.totalInvoices} notas deste período
+                    <p className="text-xs text-zinc-500">
+                      {filteredMonthRecords.length} de {activeGroup.totalInvoices} notas
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <div className="relative">
-                      <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                       <input
                         type="text"
                         placeholder="Buscar nota ou cliente..."
                         value={searchInMonth}
                         onChange={(e) => setSearchInMonth(e.target.value)}
-                        className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:border-slate-400"
+                        className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[#E6E6E1] dark:border-[#262930] bg-white dark:bg-[#16181D] text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden"
                       />
                     </div>
 
                     <select
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-slate-400"
+                      className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E6E6E1] dark:border-[#262930] bg-white dark:bg-[#16181D] text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
                     >
-                      <option value="ALL">Todos os status</option>
+                      <option value="ALL">Todos</option>
                       <option value="PROCESSADO">Processadas</option>
                       <option value="REVISAR">Revisão</option>
                       <option value="ERRO">Erros</option>
@@ -422,77 +310,68 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
                   </div>
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                <div className="bg-white dark:bg-[#16181D] rounded-xl border border-[#E6E6E1] dark:border-[#262930] overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50/75 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider text-[11px]">
+                      <thead className="bg-[#FAF9F7] dark:bg-[#1B1E24] border-b border-[#E6E6E1] dark:border-[#262930] text-zinc-500 dark:text-zinc-400 font-medium uppercase tracking-wider text-[11px]">
                         <tr>
-                          <th className="py-3 px-4">Arquivo</th>
-                          <th className="py-3 px-4">Cliente (Tomador)</th>
-                          <th className="py-3 px-4">Número</th>
-                          <th className="py-3 px-4">Emissão</th>
-                          <th className="py-3 px-4 text-right">Valor da Nota</th>
-                          <th className="py-3 px-4">Status</th>
-                          <th className="py-3 px-4 text-right">Ações</th>
+                          <th className="py-2.5 px-4">Arquivo</th>
+                          <th className="py-2.5 px-4">Cliente</th>
+                          <th className="py-2.5 px-4">NF</th>
+                          <th className="py-2.5 px-4">Emissão</th>
+                          <th className="py-2.5 px-4 text-right">Valor</th>
+                          <th className="py-2.5 px-4">Status</th>
+                          <th className="py-2.5 px-4 text-right">Ações</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <tbody className="divide-y divide-[#EFEFEA] dark:divide-[#23262E]">
                         {filteredMonthRecords.length > 0 ? (
                           filteredMonthRecords.map((item) => (
-                            <tr
-                              key={item.id}
-                              className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
-                            >
-                              <td className="py-3 px-4 max-w-xs">
+                            <tr key={item.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/35">
+                              <td className="py-2.5 px-4 max-w-xs">
                                 <span
-                                  className="font-medium text-slate-900 dark:text-slate-100 block truncate"
+                                  className="font-medium text-zinc-900 dark:text-zinc-100 block truncate"
                                   title={item.generatedFileName}
                                 >
                                   {item.generatedFileName}
                                 </span>
-                                <span
-                                  className="text-[11px] text-slate-400 font-mono block truncate"
-                                  title={item.originalFileName}
-                                >
-                                  Original: {item.originalFileName}
+                                <span className="text-[11px] text-zinc-500 font-mono block truncate">
+                                  {item.originalFileName}
                                 </span>
                               </td>
-                              <td className="py-3 px-4">
-                                <span className="font-medium text-slate-800 dark:text-slate-200 block truncate max-w-[200px]">
+                              <td className="py-2.5 px-4">
+                                <span className="font-medium text-zinc-800 dark:text-zinc-200 block truncate max-w-[200px]">
                                   {item.clientName}
                                 </span>
-                                <span className="text-[11px] text-slate-400 font-mono block">
+                                <span className="text-[11px] text-zinc-500 font-mono block">
                                   {item.cnpj || '-'}
                                 </span>
                               </td>
-                              <td className="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">
-                                {item.invoiceNumber || 'S_N'}
+                              <td className="py-2.5 px-4 font-mono text-zinc-700 dark:text-zinc-300">
+                                {item.invoiceNumber || 'S/N'}
                               </td>
-                              <td className="py-3 px-4 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
+                              <td className="py-2.5 px-4 text-zinc-600 dark:text-zinc-400 font-mono text-[11px] tabular-nums">
                                 {item.invoiceDate}
                               </td>
-                              <td className="py-3 px-4 text-right font-mono font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                              <td className="py-2.5 px-4 text-right font-medium text-zinc-900 dark:text-zinc-100 tabular-nums">
                                 {item.invoiceValueFormatted}
                               </td>
-                              <td className="py-3 px-4">
-                                {getStatusText(item.status)}
-                              </td>
-                              <td className="py-3 px-4 text-right">
-                                <div className="flex items-center justify-end gap-1.5">
+                              <td className="py-2.5 px-4">{getStatusBadge(item.status)}</td>
+                              <td className="py-2.5 px-4 text-right">
+                                <div className="flex items-center justify-end gap-1">
                                   <button
                                     id={`btn-month-view-pdf-${item.id}`}
                                     onClick={() => setSelectedPdfToView(item)}
-                                    className="px-2 py-1 rounded-md text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors inline-flex items-center gap-1 cursor-pointer"
-                                    title="Visualizar PDF"
+                                    className="px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors inline-flex items-center gap-1 cursor-pointer"
                                   >
-                                    <FileText className="w-3 h-3 text-rose-500" /> PDF
+                                    <FileText className="w-3 h-3" /> PDF
                                   </button>
                                   <button
                                     id={`btn-month-view-detail-${item.id}`}
                                     onClick={() => onViewInvoiceDetails(item)}
-                                    className="px-2 py-1 rounded-md text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                    className="px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors inline-flex items-center gap-1 cursor-pointer"
                                   >
-                                    <Eye className="w-3 h-3 text-blue-500" /> Detalhes
+                                    <Eye className="w-3 h-3" /> Detalhes
                                   </button>
                                 </div>
                               </td>
@@ -500,10 +379,7 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
                           ))
                         ) : (
                           <tr>
-                            <td
-                              colSpan={7}
-                              className="py-10 text-center text-slate-400 text-xs"
-                            >
+                            <td colSpan={7} className="py-10 text-center text-zinc-500 text-xs">
                               Nenhuma nota encontrada com os filtros selecionados.
                             </td>
                           </tr>
@@ -518,12 +394,8 @@ export const MonthlyOverviewPage: React.FC<MonthlyOverviewPageProps> = ({
         </>
       )}
 
-      {/* Modal de PDF */}
       {selectedPdfToView && (
-        <PdfViewerModal
-          item={selectedPdfToView}
-          onClose={() => setSelectedPdfToView(null)}
-        />
+        <PdfViewerModal item={selectedPdfToView} onClose={() => setSelectedPdfToView(null)} />
       )}
     </div>
   );

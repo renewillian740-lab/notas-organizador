@@ -119,6 +119,10 @@ export interface InvoiceItem {
   blobPathname?: string;
   blobViewUrl?: string;
   blobDownloadUrl?: string;
+
+  // Armazenamento local IndexedDB & detecção de duplicata
+  pdfStorageId?: string;
+  isDuplicateInHistory?: boolean;
 }
 
 export interface HistoryRecord {
@@ -200,5 +204,14 @@ export interface AppSettings {
   issuerCnpj?: string; // CNPJ da Minha Empresa / Emissor / Prestador
   issuerName?: string; // Razão Social / Nome da Minha Empresa
   defaultTaxRate?: number; // Alíquota padrão de imposto em % (ex: 6.0)
+  annualRevenueGoal?: number; // Meta ou teto de alerta anual / RBT12 (padrão R$ 180.000)
+}
+
+export interface DasPaymentRecord {
+  monthKey: string; // YYYY-MM
+  paid: boolean;
+  paidAt?: string;
+  rateUsed: number;
+  estimatedAmount: number;
 }
 

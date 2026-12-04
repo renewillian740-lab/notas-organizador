@@ -3,16 +3,12 @@ import {
   X,
   FileText,
   Building2,
-  Calendar,
-  DollarSign,
   Hash,
   ShieldCheck,
-  AlertCircle,
   FileCode,
   Eye,
   CheckCircle2,
-  ExternalLink,
-  Cloud,
+  HardDrive,
 } from 'lucide-react';
 import { InvoiceItem, HistoryRecord } from '../types';
 import { PdfViewerModal } from './PdfViewerModal';
@@ -31,13 +27,12 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ item, on
   const isInvoiceItem = 'file' in item;
   const originalFileName = item.originalFileName;
   const generatedFileName = item.generatedFileName;
-  
+
   let clientName = '';
   let cnpj = '';
   let numeroNota = '';
   let dataEmissao = '';
   let valorFormatted = '';
-  let status = item.status;
   let method = '';
   let diagnosticNotes = '';
   let prestadorStr = 'Não detectado';
@@ -53,7 +48,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ item, on
     valorFormatted = inv.extractedData?.valorTotalFormatted || 'R$ 0,00';
     method = inv.extractedData?.identificationMethod || 'NAO_IDENTIFICADO';
     diagnosticNotes = inv.extractedData?.diagnosticNotes || '';
-    
+
     if (inv.extractedData?.prestador) {
       prestadorStr = `${inv.extractedData.prestador.razaoSocial || 'Prestador'} (CNPJ: ${inv.extractedData.prestador.cnpj})`;
     }
@@ -72,7 +67,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ item, on
     valorFormatted = hist.invoiceValueFormatted;
     method = hist.identificationMethod;
     diagnosticNotes = hist.diagnosticSummary;
-    rawText = hist.rawTextSnippet || 'Texto bruto arquivado no histórico de processamento.';
+    rawText = hist.rawTextSnippet || 'Texto bruto arquivado no histórico.';
   }
 
   const getMethodBadge = (m: string) => {
@@ -80,32 +75,32 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ item, on
       case 'CLIENTE_CADASTRADO_POR_CNPJ':
         return {
           label: 'CLIENTE CADASTRADO POR CNPJ',
-          desc: 'Identificado e validado diretamente no banco de clientes permanente.',
-          color: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
+          desc: 'Identificado diretamente no cadastro de clientes.',
+          color: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70',
         };
       case 'CNPJ_CONTEXTO':
         return {
-          label: 'CNPJ + CONTEXTO (TOMADOR/DESTINATÁRIO)',
-          desc: 'Identificado através de análise contextual de entidades no texto da nota fiscal.',
-          color: 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800',
+          label: 'CNPJ + CONTEXTO (TOMADOR)',
+          desc: 'Identificado por análise contextual das entidades na nota.',
+          color: 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 border-[#E6E6E1] dark:border-[#262930]',
         };
       case 'IDENTIFICACAO_AUTOMATICA':
         return {
           label: 'IDENTIFICAÇÃO AUTOMÁTICA',
-          desc: 'Entidade tomadora identificada por regras sintáticas e semânticas.',
-          color: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800',
+          desc: 'Tomador identificado pelas regras de leitura automática.',
+          color: 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 border-[#E6E6E1] dark:border-[#262930]',
         };
       case 'CONFIRMACAO_MANUAL':
         return {
-          label: 'CONFIRMADO PELO USUÁRIO',
-          desc: 'Dados validados ou associados manualmente na etapa de revisão.',
-          color: 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800',
+          label: 'CONFIRMADO MANUALMENTE',
+          desc: 'Dados validados na etapa de revisão.',
+          color: 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 border-[#E6E6E1] dark:border-[#262930]',
         };
       default:
         return {
-          label: 'NÃO IDENTIFICADO / PENDENTE',
-          desc: 'Nenhum CNPJ ou entidade correspondente foi detectado com precisão suficiente.',
-          color: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800',
+          label: 'PENDENTE / NÃO IDENTIFICADO',
+          desc: 'Nenhum CNPJ correspondente foi detectado com precisão.',
+          color: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70',
         };
     }
   };
@@ -113,185 +108,161 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ item, on
   const badgeInfo = getMethodBadge(method);
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-slate-900 dark:text-slate-100">
-        {/* Modal Header */}
-        <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 flex items-center justify-center">
-              <FileText className="w-5 h-5" />
+    <div className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-[#16181D] rounded-xl shadow-2xl border border-[#E6E6E1] dark:border-[#262930] w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden text-zinc-900 dark:text-zinc-100">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-[#E6E6E1] dark:border-[#262930] flex items-center justify-between bg-[#FAF9F7] dark:bg-[#111317]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 flex items-center justify-center shrink-0">
+              <FileText className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate max-w-md">
-                {originalFileName}
-              </h2>
-              <span className="text-xs text-slate-400 font-mono block">
-                Detalhes analíticos da nota fiscal
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold truncate">{originalFileName}</h2>
+              <span className="text-[11px] text-zinc-500 block">
+                Detalhes extraídos da nota fiscal
               </span>
             </div>
           </div>
           <button
             id="btn-close-invoice-modal"
             onClick={onClose}
-            className="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Tab Navigation */}
-        <div className="flex border-b border-slate-200 dark:border-slate-800 px-6 bg-white dark:bg-slate-900">
+        {/* Tabs */}
+        <div className="flex border-b border-[#E6E6E1] dark:border-[#262930] px-5">
           <button
             id="tab-btn-details"
             onClick={() => setActiveTab('details')}
-            className={`py-3 px-4 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'details'
-                ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'border-zinc-900 dark:border-zinc-100 text-zinc-900 dark:text-zinc-100 font-semibold'
+                : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            Dados Estruturados & Diagnóstico
+            <span>Dados Estruturados</span>
           </button>
           <button
             id="tab-btn-raw"
             onClick={() => setActiveTab('rawText')}
-            className={`py-3 px-4 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'rawText'
-                ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'border-zinc-900 dark:border-zinc-100 text-zinc-900 dark:text-zinc-100 font-semibold'
+                : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
             }`}
           >
             <FileCode className="w-3.5 h-3.5" />
-            Dados Extraídos do PDF (Texto Bruto)
+            <span>Texto Bruto do PDF</span>
           </button>
         </div>
 
-        {/* Modal Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
+        {/* Body */}
+        <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {activeTab === 'details' ? (
             <>
-              {/* Method & Diagnostic Alert */}
-              <div className={`p-4 rounded-xl border ${badgeInfo.color}`}>
-                <div className="flex items-start gap-3">
-                  <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5" />
+              <div className={`p-3.5 rounded-xl border ${badgeInfo.color}`}>
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-extrabold uppercase tracking-wider">
-                        Método de Identificação:
-                      </span>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-white/70 dark:bg-slate-900/60">
-                        {badgeInfo.label}
-                      </span>
-                    </div>
-                    <p className="text-xs mt-1 font-medium opacity-90">{diagnosticNotes || badgeInfo.desc}</p>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider block">
+                      {badgeInfo.label}
+                    </span>
+                    <p className="text-xs mt-0.5 opacity-90">{diagnosticNotes || badgeInfo.desc}</p>
                   </div>
                 </div>
               </div>
 
-              {/* Grid of structured data */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <Building2 className="w-3.5 h-3.5" /> Cliente & Identificação
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="p-4 rounded-xl bg-[#FAF9F7] dark:bg-[#111317] border border-[#E6E6E1] dark:border-[#262930] space-y-2.5">
+                  <h3 className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5" /> Cliente
                   </h3>
                   <div>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Cliente Identificado</span>
-                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{clientName}</span>
+                    <span className="text-[11px] text-zinc-500 block">Tomador</span>
+                    <span className="text-sm font-semibold">{clientName}</span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block">CNPJ do Cliente</span>
-                    <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300">{cnpj}</span>
+                    <span className="text-[11px] text-zinc-500 block">CNPJ</span>
+                    <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300">{cnpj}</span>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <Hash className="w-3.5 h-3.5" /> Informações Fiscais
+                <div className="p-4 rounded-xl bg-[#FAF9F7] dark:bg-[#111317] border border-[#E6E6E1] dark:border-[#262930] space-y-2.5">
+                  <h3 className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
+                    <Hash className="w-3.5 h-3.5" /> Dados Fiscais
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Número da Nota</span>
-                      <span className="text-sm font-bold text-slate-900 dark:text-slate-100 font-mono">{numeroNota}</span>
+                      <span className="text-[11px] text-zinc-500 block">Número NF</span>
+                      <span className="text-sm font-semibold font-mono">{numeroNota}</span>
                     </div>
                     <div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Data de Emissão</span>
-                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{dataEmissao}</span>
+                      <span className="text-[11px] text-zinc-500 block">Emissão</span>
+                      <span className="text-sm font-medium tabular-nums">{dataEmissao}</span>
                     </div>
                   </div>
                   <div>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Valor Total</span>
-                    <span className="text-base font-extrabold text-emerald-700 dark:text-emerald-400">{valorFormatted}</span>
+                    <span className="text-[11px] text-zinc-500 block">Valor Total</span>
+                    <span className="text-base font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      {valorFormatted}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* Prestador & Tomador */}
-              <div className="space-y-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  Entidades Envolvidas
+              <div className="space-y-2 p-4 rounded-xl bg-[#FAF9F7] dark:bg-[#111317] border border-[#E6E6E1] dark:border-[#262930] text-xs">
+                <h3 className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
+                  Entidades &amp; Nomenclatura
                 </h3>
-                <div className="space-y-2 text-xs">
-                  <div>
-                    <span className="font-semibold text-slate-600 dark:text-slate-400">Prestador / Emitente:</span>{' '}
-                    <span className="text-slate-800 dark:text-slate-200">{prestadorStr}</span>
-                  </div>
-                  <div>
-                    <span className="font-semibold text-slate-600 dark:text-slate-400">Tomador / Destinatário:</span>{' '}
-                    <span className="text-slate-800 dark:text-slate-200">{tomadorStr}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* File details & names */}
-              <div className="space-y-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-xs">
-                <h3 className="font-bold text-slate-400 uppercase tracking-wider text-[11px]">
-                  Arquivos & Nomenclatura
-                </h3>
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Arquivo Original (Intacto):</span>
-                  <span className="font-mono text-slate-800 dark:text-slate-200 font-medium break-all">{originalFileName}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Nome Padronizado Gerado:</span>
-                  <span className="font-mono font-bold text-blue-700 dark:text-blue-400 break-all">{generatedFileName}</span>
-                </div>
+                <p>
+                  <span className="text-zinc-500">Prestador:</span> {prestadorStr}
+                </p>
+                <p>
+                  <span className="text-zinc-500">Tomador:</span> {tomadorStr}
+                </p>
+                <p className="pt-1 border-t border-[#E6E6E1] dark:border-[#262930]">
+                  <span className="text-zinc-500 block text-[11px]">Nome padronizado:</span>
+                  <span className="font-mono font-medium break-all">{generatedFileName}</span>
+                </p>
               </div>
             </>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Texto Extraído da Camada de Dados do PDF:</span>
-                <span className="text-[11px] text-slate-400 font-mono">{rawText.length} caracteres</span>
+              <div className="flex items-center justify-between text-xs text-zinc-500">
+                <span>Camada de texto extraída do PDF</span>
+                <span className="font-mono text-[11px]">{rawText.length} caracteres</span>
               </div>
-              <pre className="p-4 rounded-xl bg-slate-900 dark:bg-slate-950 text-slate-200 text-xs font-mono leading-relaxed overflow-x-auto max-h-96 whitespace-pre-wrap select-text border border-slate-800">
-                {rawText || 'Nenhum texto pesquisável foi encontrado neste PDF (possível documento digitalizado/imagem).'}
+              <pre className="p-4 rounded-xl bg-zinc-950 text-zinc-200 text-xs font-mono leading-relaxed overflow-x-auto max-h-96 whitespace-pre-wrap select-text border border-zinc-800">
+                {rawText || 'Nenhum texto pesquisável encontrado neste PDF.'}
               </pre>
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="p-4 px-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Cloud className="w-3.5 h-3.5 text-emerald-500" />
-            <span className="hidden sm:inline">Supabase Storage Privado (notas-fiscais)</span>
+        <div className="px-5 py-3 border-t border-[#E6E6E1] dark:border-[#262930] bg-[#FAF9F7] dark:bg-[#111317] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+            <HardDrive className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Armazenamento local seguro</span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               id="btn-modal-view-original-pdf"
               onClick={() => setShowPdfViewer(true)}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-950 transition-colors cursor-pointer flex items-center gap-1.5"
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>Visualizar PDF Original</span>
+              <span>Visualizar PDF</span>
             </button>
-
             <button
               id="btn-close-modal-bottom"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
             >
               Fechar
             </button>
@@ -299,12 +270,8 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ item, on
         </div>
       </div>
 
-      {/* Modal Interno de Visualização do PDF Original */}
       {showPdfViewer && (
-        <PdfViewerModal
-          item={item}
-          onClose={() => setShowPdfViewer(false)}
-        />
+        <PdfViewerModal item={item} onClose={() => setShowPdfViewer(false)} />
       )}
     </div>
   );

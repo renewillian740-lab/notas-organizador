@@ -1,9 +1,11 @@
-import { Client, HistoryRecord, AppSettings } from '../types';
+import { Client, HistoryRecord, AppSettings, DasPaymentRecord } from '../types';
 import { cleanCNPJ, formatCNPJ, extractMetadataFromFileName, cleanDocument } from '../utils/cnpjValidator';
+import { localStore } from './localStore';
 
 const CLIENTS_STORAGE_KEY = 'organizador_nf_clientes_v1';
 const HISTORY_STORAGE_KEY = 'organizador_nf_historico_v1';
 const SETTINGS_STORAGE_KEY = 'organizador_nf_configuracoes_v1';
+const DAS_PAYMENTS_STORAGE_KEY = 'organizador_nf_das_v1';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   sourceDirectoryName: 'Notas Fiscais Origem',
@@ -17,6 +19,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   issuerCnpj: '47.042.028/0001-55',
   issuerName: 'RENE WILLIAN SANTOS MENEZES 86139841500',
   defaultTaxRate: 6.0,
+  annualRevenueGoal: 180000,
 };
 
 
@@ -165,12 +168,46 @@ class DBService {
 
   public clearHistory(): void {
     localStorage.removeItem(HISTORY_STORAGE_KEY);
+    void localStore.clearAllPdfs();
   }
 
   public deleteHistoryRecord(id: string): void {
     const history = this.getHistory();
+    const target = history.find((h) => h.id === id);
     const filtered = history.filter((h) => h.id !== id);
     this.saveHistory(filtered);
+    if (target?.pdfStorageId) {
+      void localStore.deletePdf(target.pdfStorageId);
+    }
+  }
+
+  public isDuplicateInvoice(candidate: {
+    invoiceNumber?: string;
+    cleanCnpj?: string;
+    invoiceDate?: string;
+    originalFileName?: string;
+    invoiceValue?: number | null;
+  }): HistoryRecord | undefined {
+    const history = this.getHistory();
+    const num = (candidate.invoiceNumber || '').trim();
+    const cnpj = (candidate.cleanCnpj || '').trim();
+    const date = (candidate.invoiceDate || '').trim();
+
+    return history.find((h) => {
+      if (num && num !== 'S_N' && cnpj && cnpj !== '00000000000000') {
+        if (h.invoiceNumber === num && h.cleanCnpj === cnpj && (!date || !h.invoiceDate || h.invoiceDate === date)) {
+          return true;
+        }
+      }
+      if (
+        candidate.originalFileName &&
+        h.originalFileName === candidate.originalFileName &&
+        (candidate.invoiceValue === undefined || candidate.invoiceValue === null || h.invoiceValue === candidate.invoiceValue)
+      ) {
+        return true;
+      }
+      return false;
+    });
   }
 
   public toggleInvoicePaid(id: string): HistoryRecord | null {
@@ -360,16 +397,54 @@ class DBService {
     }
   }
 
+  // ===================== CONTROLE DE DAS (IMPOSTOS) =====================
+
+  public getDasPayments(): Record<string, DasPaymentRecord> {
+    try {
+      const data = localStorage.getItem(DAS_PAYMENTS_STORAGE_KEY);
+      if (!data) return {};
+      return JSON.parse(data) as Record<string, DasPaymentRecord>;
+    } catch (e) {
+      console.error('Erro ao ler pagamentos DAS:', e);
+      return {};
+    }
+  }
+
+  public saveDasPayments(records: Record<string, DasPaymentRecord>): void {
+    try {
+      localStorage.setItem(DAS_PAYMENTS_STORAGE_KEY, JSON.stringify(records));
+    } catch (e) {
+      console.error('Erro ao salvar pagamentos DAS:', e);
+    }
+  }
+
+  public toggleDasPaid(monthKey: string, rateUsed: number, estimatedAmount: number): DasPaymentRecord {
+    const all = this.getDasPayments();
+    const current = all[monthKey];
+    const nextPaid = !(current?.paid);
+    const updated: DasPaymentRecord = {
+      monthKey,
+      paid: nextPaid,
+      paidAt: nextPaid ? new Date().toISOString() : undefined,
+      rateUsed,
+      estimatedAmount,
+    };
+    all[monthKey] = updated;
+    this.saveDasPayments(all);
+    return updated;
+  }
+
   // ===================== EXPORTAÇÃO / BACKUP =====================
 
   public exportBackup(): string {
     const backup = {
-      version: 2,
+      version: 3,
       storageProvider: 'local',
       exportedAt: new Date().toISOString(),
       clients: this.getClients(),
       history: this.getHistory(),
       settings: this.getSettings(),
+      dasPayments: this.getDasPayments(),
     };
     return JSON.stringify(backup, null, 2);
   }
@@ -385,6 +460,9 @@ class DBService {
       }
       if (data.settings) {
         this.saveSettings(data.settings);
+      }
+      if (data.dasPayments && typeof data.dasPayments === 'object') {
+        this.saveDasPayments(data.dasPayments);
       }
       return true;
     } catch (e) {
@@ -412,12 +490,17 @@ class DBService {
     try {
       if (opts.clearHistory) {
         localStorage.removeItem(HISTORY_STORAGE_KEY);
+        localStorage.removeItem(DAS_PAYMENTS_STORAGE_KEY);
       }
       if (opts.clearClients) {
         localStorage.removeItem(CLIENTS_STORAGE_KEY);
       }
       if (opts.resetSettings) {
         localStorage.removeItem(SETTINGS_STORAGE_KEY);
+        await localStore.clearHandles();
+      }
+      if (opts.clearStorage) {
+        await localStore.clearAllPdfs();
       }
     } catch (e: any) {
       console.warn('Aviso durante reset:', e);

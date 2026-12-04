@@ -1,9 +1,9 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { Sidebar } from './components/Sidebar';
+import { Sidebar, AppTabId } from './components/Sidebar';
 import { Dashboard } from './components/Dashboard';
 import { db } from './services/db';
 import { HistoryRecord } from './types';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Menu, FolderKanban } from 'lucide-react';
 
 // Code Splitting via React.lazy - Carregamento dinâmico sob demanda
 const ProcessInvoices = lazy(() =>
@@ -34,11 +34,22 @@ const ResetModal = lazy(() =>
   import('./components/ResetModal').then((m) => ({ default: m.ResetModal }))
 );
 
+const TAB_TITLES: Record<AppTabId, string> = {
+  dashboard: 'Dashboard',
+  monthly: 'Visão Mensal',
+  taxes: 'Impostos (DAS)',
+  process: 'Organizar Pastas',
+  upload: 'Importar Lote',
+  clients: 'Clientes',
+  history: 'Histórico',
+  settings: 'Configurações',
+};
+
 function PageLoadingFallback() {
   return (
-    <div className="flex-1 flex items-center justify-center p-12 text-slate-400">
-      <div className="flex items-center gap-2.5 text-xs font-bold text-slate-500">
-        <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
+    <div className="flex-1 flex items-center justify-center p-12 text-zinc-400">
+      <div className="flex items-center gap-2.5 text-xs font-medium text-zinc-500">
+        <RefreshCw className="w-4 h-4 animate-spin text-zinc-700 dark:text-zinc-300" />
         <span>Carregando módulo...</span>
       </div>
     </div>
@@ -46,9 +57,8 @@ function PageLoadingFallback() {
 }
 
 export default function App() {
-  const [currentTab, setCurrentTab] = useState<
-    'dashboard' | 'monthly' | 'taxes' | 'process' | 'upload' | 'clients' | 'history' | 'settings'
-  >('dashboard');
+  const [currentTab, setCurrentTab] = useState<AppTabId>('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [clientsCount, setClientsCount] = useState(0);
   const [historyCount, setHistoryCount] = useState(0);
@@ -75,15 +85,14 @@ export default function App() {
   useEffect(() => {
     refreshGlobalState();
 
-    // Sincroniza dados com Supabase se configurado
     Promise.all([db.fetchRemoteClients(), db.fetchRemoteHistory()]).then(() => {
       refreshGlobalState();
     });
   }, []);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-100 dark:bg-slate-950 font-['Plus_Jakarta_Sans',sans-serif] text-slate-900 dark:text-slate-100">
-      {/* Persistent Sidebar */}
+    <div className="flex h-screen w-screen overflow-hidden bg-[#F7F7F5] dark:bg-[#0B0C0E] text-zinc-900 dark:text-zinc-100">
+      {/* Sidebar Desktop + Drawer Mobile */}
       <Sidebar
         currentTab={currentTab}
         onSelectTab={setCurrentTab}
@@ -91,70 +100,108 @@ export default function App() {
         pendingReviewCount={pendingLifetime}
         clientsCount={clientsCount}
         historyCount={historyCount}
+        isOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
       />
 
-      {/* Main App Content View */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-slate-50/80 dark:bg-slate-950/80">
-        <Suspense fallback={<PageLoadingFallback />}>
-          {currentTab === 'dashboard' && (
-            <Dashboard
-              totalNotesLifetime={totalLifetime}
-              processedNotesLifetime={processedLifetime}
-              pendingNotesCount={pendingLifetime}
-              clientsCount={clientsCount}
-              recentHistory={recentHistory}
-              onNavigateTab={setCurrentTab}
-              onViewInvoiceDetails={(item) => setSelectedDetailRecord(item)}
-              onLoadSamples={() => setCurrentTab('process')}
-            />
-          )}
+      {/* Main Content Shell */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {/* Compact Mobile Header (< lg) */}
+        <header className="lg:hidden h-13 px-4 border-b border-[#E5E5E0] dark:border-[#262930] bg-[#F1F1EE] dark:bg-[#111317] flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              id="btn-mobile-menu"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Abrir navegação"
+              className="p-1.5 -ml-1.5 rounded-lg text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <span className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+              {TAB_TITLES[currentTab]}
+            </span>
+          </div>
 
-          {currentTab === 'monthly' && (
-            <MonthlyOverviewPage
-              history={recentHistory}
-              onViewInvoiceDetails={(item) => setSelectedDetailRecord(item)}
-              onNavigateTab={setCurrentTab}
-            />
+          {currentTab !== 'process' && (
+            <button
+              type="button"
+              onClick={() => setCurrentTab('process')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 cursor-pointer shrink-0"
+            >
+              <FolderKanban className="w-3.5 h-3.5" />
+              <span>Organizar</span>
+            </button>
           )}
+        </header>
 
-          {currentTab === 'taxes' && (
-            <TaxEstimationPage
-              history={recentHistory}
-              onViewInvoiceDetails={(item) => setSelectedDetailRecord(item)}
-              onNavigateTab={setCurrentTab}
-            />
-          )}
+        {/* Scrollable Workspace */}
+        <main className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-[#F7F7F5] dark:bg-[#0B0C0E]">
+          <Suspense fallback={<PageLoadingFallback />}>
+            {currentTab === 'dashboard' && (
+              <Dashboard
+                totalNotesLifetime={totalLifetime}
+                processedNotesLifetime={processedLifetime}
+                pendingNotesCount={pendingLifetime}
+                clientsCount={clientsCount}
+                recentHistory={recentHistory}
+                onNavigateTab={setCurrentTab}
+                onViewInvoiceDetails={(item) => setSelectedDetailRecord(item)}
+                onLoadSamples={() => setCurrentTab('process')}
+                onDataChanged={refreshGlobalState}
+              />
+            )}
 
-          {currentTab === 'process' && (
-            <ProcessInvoices
-              onProcessingCompleted={refreshGlobalState}
-            />
-          )}
+            {currentTab === 'monthly' && (
+              <MonthlyOverviewPage
+                history={recentHistory}
+                onViewInvoiceDetails={(item) => setSelectedDetailRecord(item)}
+                onNavigateTab={setCurrentTab}
+              />
+            )}
 
-          {currentTab === 'upload' && (
-            <UploadDataPage
-              onDataUploaded={refreshGlobalState}
-              onNavigateTab={setCurrentTab}
-            />
-          )}
+            {currentTab === 'taxes' && (
+              <TaxEstimationPage
+                history={recentHistory}
+                onViewInvoiceDetails={(item) => setSelectedDetailRecord(item)}
+                onNavigateTab={setCurrentTab}
+              />
+            )}
 
-          {currentTab === 'clients' && <ClientsPage />}
+            {currentTab === 'process' && (
+              <ProcessInvoices
+                onProcessingCompleted={refreshGlobalState}
+              />
+            )}
 
-          {currentTab === 'history' && (
-            <HistoryPage
-              onViewInvoiceDetails={(item) => setSelectedDetailRecord(item)}
-              onOpenResetModal={() => setIsResetModalOpen(true)}
-            />
-          )}
+            {currentTab === 'upload' && (
+              <UploadDataPage
+                onDataUploaded={refreshGlobalState}
+                onNavigateTab={setCurrentTab}
+              />
+            )}
 
-          {currentTab === 'settings' && (
-            <SettingsPage
-              onSettingsSaved={refreshGlobalState}
-              onOpenResetModal={() => setIsResetModalOpen(true)}
-            />
-          )}
-        </Suspense>
-      </main>
+            {currentTab === 'clients' && (
+              <ClientsPage onDataChanged={refreshGlobalState} />
+            )}
+
+            {currentTab === 'history' && (
+              <HistoryPage
+                onViewInvoiceDetails={(item) => setSelectedDetailRecord(item)}
+                onOpenResetModal={() => setIsResetModalOpen(true)}
+                onDataChanged={refreshGlobalState}
+              />
+            )}
+
+            {currentTab === 'settings' && (
+              <SettingsPage
+                onSettingsSaved={refreshGlobalState}
+                onOpenResetModal={() => setIsResetModalOpen(true)}
+              />
+            )}
+          </Suspense>
+        </main>
+      </div>
 
       {/* Detail Inspector Modal */}
       {selectedDetailRecord && (

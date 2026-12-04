@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Users,
   Plus,
   Search,
   Edit2,
@@ -8,14 +7,17 @@ import {
   Building2,
   X,
   AlertCircle,
-  FileText,
-  TrendingUp,
 } from 'lucide-react';
 import { Client, HistoryRecord } from '../types';
 import { db } from '../services/db';
-import { formatCNPJ, cleanCNPJ, isValidCNPJ } from '../utils/cnpjValidator';
+import { cleanCNPJ, isValidCNPJ } from '../utils/cnpjValidator';
+import { formatBRL } from '../utils/monthUtils';
 
-export const ClientsPage: React.FC = () => {
+interface ClientsPageProps {
+  onDataChanged?: () => void;
+}
+
+export const ClientsPage: React.FC<ClientsPageProps> = ({ onDataChanged }) => {
   const [clients, setClients] = useState<Client[]>([]);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -40,19 +42,23 @@ export const ClientsPage: React.FC = () => {
     loadClients();
   }, []);
 
-  const getClientTotalValue = (client: Client): number => {
-    const historySum = history
-      .filter((h) => h.cleanCnpj === client.cleanCnpj && h.invoiceValue && h.invoiceValue > 0)
-      .reduce((acc, h) => acc + (h.invoiceValue || 0), 0);
-    return Math.max(client.notesTotalValue || 0, historySum);
+  const getClientStats = (client: Client) => {
+    const clientHistory = history.filter(
+      (h) =>
+        (client.cleanCnpj && h.cleanCnpj === client.cleanCnpj) ||
+        h.clientName.toUpperCase() === client.customName.toUpperCase()
+    );
+    const historySum = clientHistory.reduce((acc, h) => acc + (h.invoiceValue || 0), 0);
+    return {
+      notesCount: Math.max(client.notesCount || 0, clientHistory.length),
+      totalValue: Math.max(client.notesTotalValue || 0, historySum),
+    };
   };
 
-  const formatCurrency = (val: number): string => {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    }).format(val || 0);
-  };
+  const grandTotalClientsValue = useMemo(
+    () => clients.reduce((acc, c) => acc + getClientStats(c).totalValue, 0),
+    [clients, history]
+  );
 
   const openAddModal = () => {
     setEditingClient(null);
@@ -98,7 +104,6 @@ export const ClientsPage: React.FC = () => {
       return;
     }
 
-    // Salva ou atualiza no banco
     db.addOrUpdateClient({
       cnpj: clean,
       customName: customNameInput.trim(),
@@ -109,6 +114,7 @@ export const ClientsPage: React.FC = () => {
     });
 
     loadClients();
+    onDataChanged?.();
     setIsModalOpen(false);
   };
 
@@ -120,6 +126,7 @@ export const ClientsPage: React.FC = () => {
     ) {
       db.deleteClient(client.id);
       loadClients();
+      onDataChanged?.();
     }
   };
 
@@ -134,163 +141,147 @@ export const ClientsPage: React.FC = () => {
   });
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-6 text-slate-900 dark:text-slate-100 animate-in fade-in duration-200">
-      {/* Header Minimalista */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5 text-zinc-900 dark:text-zinc-100">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
             Clientes
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Cadastro de tomadores de serviços e associação de CNPJ para renomeação de pastas.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Tomadores cadastrados e associação por CNPJ para nomeação automática de pastas.
           </p>
         </div>
 
         <button
           id="btn-add-client-top"
           onClick={openAddModal}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs shadow-blue-500/25 transition-all cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 transition-colors cursor-pointer self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Novo cliente</span>
         </button>
       </div>
 
-      {/* Hero Card com Métricas Consolidadas e Ícones Coloridos */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-purple-800 dark:text-purple-300">
-                Clientes cadastrados
-              </span>
-              <div className="w-6 h-6 rounded-lg bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-                <Users className="w-3.5 h-3.5" />
-              </div>
-            </div>
-            <div className="text-2xl font-extrabold text-purple-700 dark:text-purple-300 font-mono tabular-nums">
-              {clients.length}
-            </div>
-            <div className="text-[11px] text-slate-400">
-              Tomadores registrados no sistema
-            </div>
+      {/* KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="p-4 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-1">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            Clientes cadastrados
+          </span>
+          <div className="text-2xl font-semibold tracking-tight tabular-nums">
+            {clients.length}
           </div>
+          <span className="text-[11px] text-zinc-500 block">Tomadores registrados</span>
+        </div>
 
-          <div className="pt-4 sm:pt-0 sm:pl-6 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-blue-800 dark:text-blue-300">
-                Notas vinculadas
-              </span>
-              <div className="w-6 h-6 rounded-lg bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                <FileText className="w-3.5 h-3.5" />
-              </div>
-            </div>
-            <div className="text-2xl font-extrabold text-blue-700 dark:text-blue-300 font-mono tabular-nums">
-              {clients.reduce((acc, c) => acc + (c.notesCount || 0), 0)}
-            </div>
-            <div className="text-[11px] text-slate-400">
-              Documentos associados aos CNPJs
-            </div>
+        <div className="p-4 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-1">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            Notas vinculadas
+          </span>
+          <div className="text-2xl font-semibold tracking-tight tabular-nums">
+            {clients.reduce((acc, c) => acc + getClientStats(c).notesCount, 0)}
           </div>
+          <span className="text-[11px] text-zinc-500 block">Documentos associados</span>
+        </div>
 
-          <div className="pt-4 sm:pt-0 sm:pl-6 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                Faturamento acumulado
-              </span>
-              <div className="w-6 h-6 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <TrendingUp className="w-3.5 h-3.5" />
-              </div>
-            </div>
-            <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
-              {formatCurrency(
-                clients.reduce((acc, c) => acc + getClientTotalValue(c), 0)
-              )}
-            </div>
-            <div className="text-[11px] text-slate-400">
-              Soma total faturada por clientes
-            </div>
+        <div className="p-4 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] space-y-1">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            Faturamento acumulado
+          </span>
+          <div className="text-2xl font-semibold tracking-tight text-emerald-700 dark:text-emerald-400 tabular-nums">
+            {formatBRL(grandTotalClientsValue)}
           </div>
+          <span className="text-[11px] text-zinc-500 block">Total por tomadores</span>
         </div>
       </div>
 
-      {/* Barra de Busca Minimalista */}
-      <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+      {/* Search */}
+      <div className="p-3 rounded-xl bg-white dark:bg-[#16181D] border border-[#E6E6E1] dark:border-[#262930] flex items-center justify-between gap-3">
         <div className="relative flex-1">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
           <input
             id="input-search-clients"
             type="text"
             placeholder="Pesquisar por nome do cliente, razão social ou CNPJ..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-transparent border-0 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden"
+            className="w-full pl-8 pr-3 py-1 text-xs bg-transparent border-0 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden"
           />
         </div>
-        <div className="text-xs text-slate-400 font-medium px-2 shrink-0">
+        <div className="text-xs text-zinc-500 px-2 shrink-0 tabular-nums">
           {filteredClients.length} {filteredClients.length === 1 ? 'cliente' : 'clientes'}
         </div>
       </div>
 
-      {/* Tabela de Clientes */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+      {/* Table */}
+      <div className="bg-white dark:bg-[#16181D] rounded-xl border border-[#E6E6E1] dark:border-[#262930] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/75 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider text-[11px]">
+            <thead className="bg-[#FAF9F7] dark:bg-[#1B1E24] border-b border-[#E6E6E1] dark:border-[#262930] text-zinc-500 dark:text-zinc-400 font-medium uppercase tracking-wider text-[11px]">
               <tr>
-                <th className="py-3 px-4">Cliente</th>
-                <th className="py-3 px-4">CNPJ</th>
-                <th className="py-3 px-4">Razão Social</th>
-                <th className="py-3 px-4 text-center">Notas</th>
-                <th className="py-3 px-4 text-right">Faturamento</th>
-                <th className="py-3 px-4 text-right">Ações</th>
+                <th className="py-2.5 px-4">Cliente</th>
+                <th className="py-2.5 px-4">CNPJ</th>
+                <th className="py-2.5 px-4">Razão Social</th>
+                <th className="py-2.5 px-4 text-center">Notas</th>
+                <th className="py-2.5 px-4 text-right">Participação</th>
+                <th className="py-2.5 px-4 text-right">Faturamento</th>
+                <th className="py-2.5 px-4 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-[#EFEFEA] dark:divide-[#23262E]">
               {filteredClients.length > 0 ? (
                 filteredClients.map((client) => {
-                  const totalVal = getClientTotalValue(client);
+                  const stats = getClientStats(client);
+                  const share =
+                    grandTotalClientsValue > 0
+                      ? Math.round((stats.totalValue / grandTotalClientsValue) * 100)
+                      : 0;
                   const initial = client.customName.charAt(0).toUpperCase() || 'C';
+
                   return (
-                    <tr key={client.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
-                      <td className="py-3 px-4">
+                    <tr key={client.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/35 transition-colors">
+                      <td className="py-2.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold text-xs flex items-center justify-center shrink-0 border border-blue-200/60 dark:border-blue-900/60">
+                          <div className="w-7 h-7 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-semibold text-xs flex items-center justify-center shrink-0">
                             {initial}
                           </div>
                           <div className="min-w-0">
-                            <span className="font-semibold text-slate-900 dark:text-slate-100 block truncate">
+                            <span className="font-semibold text-zinc-900 dark:text-zinc-100 block truncate">
                               {client.customName}
                             </span>
                             {client.nomeFantasia && client.nomeFantasia !== client.customName && (
-                              <span className="text-[11px] text-slate-400 block truncate">
+                              <span className="text-[11px] text-zinc-500 block truncate">
                                 {client.nomeFantasia}
                               </span>
                             )}
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4 font-mono text-slate-700 dark:text-slate-300 text-[11px]">
+                      <td className="py-2.5 px-4 font-mono text-zinc-600 dark:text-zinc-400 text-[11px]">
                         {client.cnpj}
                       </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400 max-w-xs truncate">
+                      <td className="py-2.5 px-4 text-zinc-600 dark:text-zinc-400 max-w-xs truncate">
                         {client.razaoSocial || '-'}
                       </td>
-                      <td className="py-3 px-4 text-center">
-                        <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                          {client.notesCount || 0}
+                      <td className="py-2.5 px-4 text-center tabular-nums">
+                        <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                          {stats.notesCount}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                        {formatCurrency(totalVal)}
+                      <td className="py-2.5 px-4 text-right text-zinc-500 tabular-nums">
+                        {share}%
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-2.5 px-4 text-right font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        {formatBRL(stats.totalValue)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             id={`btn-edit-client-${client.cleanCnpj}`}
                             onClick={() => openEditModal(client)}
                             title="Editar"
-                            className="p-1 rounded-md text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                            className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
@@ -298,7 +289,7 @@ export const ClientsPage: React.FC = () => {
                             id={`btn-delete-client-${client.cleanCnpj}`}
                             onClick={() => handleDeleteClient(client)}
                             title="Excluir"
-                            className="p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-md text-zinc-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -309,7 +300,7 @@ export const ClientsPage: React.FC = () => {
                 })
               ) : (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={7} className="py-12 text-center text-zinc-500">
                     <Building2 className="w-6 h-6 mx-auto mb-2 opacity-30" />
                     <p className="font-medium text-xs">
                       {searchQuery
@@ -329,30 +320,30 @@ export const ClientsPage: React.FC = () => {
 
       {/* Modal Add/Edit Client */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full max-w-lg overflow-hidden animate-in fade-in duration-150">
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#16181D] rounded-xl shadow-2xl border border-[#E6E6E1] dark:border-[#262930] w-full max-w-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E6E6E1] dark:border-[#262930] flex items-center justify-between bg-[#FAF9F7] dark:bg-[#111317]">
+              <h2 className="text-sm font-semibold">
                 {editingClient ? 'Editar Cliente' : 'Novo Cliente'}
               </h2>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
+                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveClient} className="p-5 space-y-3.5">
+            <form onSubmit={handleSaveClient} className="p-5 space-y-3.5 text-xs">
               {errorMessage && (
-                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs flex items-center gap-2">
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 flex items-center gap-2">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{errorMessage}</span>
                 </div>
               )}
 
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="font-medium text-zinc-700 dark:text-zinc-300 block mb-1">
                   CNPJ *
                 </label>
                 <input
@@ -361,12 +352,12 @@ export const ClientsPage: React.FC = () => {
                   value={cnpjInput}
                   onChange={(e) => setCnpjInput(e.target.value)}
                   placeholder="00.000.000/0000-00"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs font-mono focus:outline-hidden focus:border-slate-400"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E6E6E1] dark:border-[#262930] bg-[#F7F7F5] dark:bg-[#111317] font-mono focus:outline-hidden"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="font-medium text-zinc-700 dark:text-zinc-300 block mb-1">
                   Nome do Cliente (para pastas e arquivos) *
                 </label>
                 <input
@@ -375,12 +366,12 @@ export const ClientsPage: React.FC = () => {
                   value={customNameInput}
                   onChange={(e) => setCustomNameInput(e.target.value)}
                   placeholder="Ex: ACME LOGISTICA"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs font-semibold focus:outline-hidden focus:border-slate-400"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E6E6E1] dark:border-[#262930] bg-[#F7F7F5] dark:bg-[#111317] font-semibold focus:outline-hidden"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="font-medium text-zinc-700 dark:text-zinc-300 block mb-1">
                   Razão Social (opcional)
                 </label>
                 <input
@@ -388,13 +379,12 @@ export const ClientsPage: React.FC = () => {
                   type="text"
                   value={razaoSocialInput}
                   onChange={(e) => setRazaoSocialInput(e.target.value)}
-                  placeholder="Ex: ACME Logística e Distribuição S.A."
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs focus:outline-hidden focus:border-slate-400"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E6E6E1] dark:border-[#262930] bg-[#F7F7F5] dark:bg-[#111317] focus:outline-hidden"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="font-medium text-zinc-700 dark:text-zinc-300 block mb-1">
                   Nome Fantasia (opcional)
                 </label>
                 <input
@@ -402,14 +392,13 @@ export const ClientsPage: React.FC = () => {
                   type="text"
                   value={nomeFantasiaInput}
                   onChange={(e) => setNomeFantasiaInput(e.target.value)}
-                  placeholder="Ex: ACME Log"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs focus:outline-hidden focus:border-slate-400"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E6E6E1] dark:border-[#262930] bg-[#F7F7F5] dark:bg-[#111317] focus:outline-hidden"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">
+                  <label className="font-medium text-zinc-700 dark:text-zinc-300 block mb-1">
                     E-mail
                   </label>
                   <input
@@ -418,12 +407,11 @@ export const ClientsPage: React.FC = () => {
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
                     placeholder="financeiro@empresa.com"
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs focus:outline-hidden focus:border-slate-400"
+                    className="w-full px-3 py-1.5 rounded-lg border border-[#E6E6E1] dark:border-[#262930] bg-[#F7F7F5] dark:bg-[#111317] focus:outline-hidden"
                   />
                 </div>
-
                 <div>
-                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">
+                  <label className="font-medium text-zinc-700 dark:text-zinc-300 block mb-1">
                     Telefone
                   </label>
                   <input
@@ -432,23 +420,23 @@ export const ClientsPage: React.FC = () => {
                     value={phoneInput}
                     onChange={(e) => setPhoneInput(e.target.value)}
                     placeholder="(11) 99999-9999"
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs focus:outline-hidden focus:border-slate-400"
+                    className="w-full px-3 py-1.5 rounded-lg border border-[#E6E6E1] dark:border-[#262930] bg-[#F7F7F5] dark:bg-[#111317] focus:outline-hidden"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+              <div className="pt-3 border-t border-[#E6E6E1] dark:border-[#262930] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-lg font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   id="btn-save-client-modal"
                   type="submit"
-                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
+                  className="px-4 py-1.5 rounded-lg font-semibold bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 hover:opacity-90 cursor-pointer"
                 >
                   Salvar
                 </button>

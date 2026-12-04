@@ -2,21 +2,15 @@ import React, { useState, useEffect } from 'react';
 import {
   X,
   AlertTriangle,
-  Building,
   Check,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
-  Search,
-  Sparkles,
   FileQuestion,
-  UserCheck,
   Eye,
+  Info,
 } from 'lucide-react';
 import { InvoiceItem, CandidateClient } from '../types';
 import { formatCNPJ, cleanCNPJ, isValidCNPJ } from '../utils/cnpjValidator';
-import { db } from '../services/db';
-import { generateInvoiceFileName, generateTargetFolderPath } from '../services/fileOrganizer';
 import { parseMonetaryValue } from '../services/pdfExtractor';
 import { PdfViewerModal } from './PdfViewerModal';
 
@@ -42,7 +36,6 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   onSaveItemReview,
 }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
-
   const currentItem = pendingItems[currentIndex];
 
   const [selectedCnpj, setSelectedCnpj] = useState('');
@@ -53,24 +46,20 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   const [manualValue, setManualValue] = useState('');
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
-  // Sincroniza estado quando muda de item
   useEffect(() => {
     if (currentItem && currentItem.extractedData) {
       const selected = currentItem.extractedData.selectedClient;
       const topCand = currentItem.extractedData.candidateClients[0];
-      
-      const initialCnpj = selected?.cnpj || topCand?.cnpj || '';
-      const initialName = selected?.name || topCand?.name || '';
 
-      setSelectedCnpj(initialCnpj);
-      setCustomName(initialName);
+      setSelectedCnpj(selected?.cnpj || topCand?.cnpj || '');
+      setCustomName(selected?.name || topCand?.name || '');
       setRegisterNewClient(true);
       setManualNumber(currentItem.extractedData.numeroNota || '');
       setManualDate(currentItem.extractedData.dataEmissao || '');
       setManualValue(
         currentItem.extractedData.valorTotal !== null &&
-        currentItem.extractedData.valorTotal !== undefined &&
-        currentItem.extractedData.valorTotal > 0
+          currentItem.extractedData.valorTotal !== undefined &&
+          currentItem.extractedData.valorTotal > 0
           ? currentItem.extractedData.valorTotal.toFixed(2).replace('.', ',')
           : ''
       );
@@ -84,14 +73,15 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
     }
   }, [currentIndex, currentItem]);
 
-  if (!currentItem) {
-    return null;
-  }
+  if (!currentItem) return null;
 
   const isNeedsOcr = currentItem.extractedData?.needsOcr;
   const isAmbiguous = currentItem.extractedData?.identificationMethod === 'NAO_IDENTIFICADO';
-  const isUnregistered = currentItem.extractedData?.selectedClient && !currentItem.extractedData.selectedClient.isPreRegistered;
-  const isMissingValue = !currentItem.extractedData?.valorTotal || currentItem.extractedData.valorTotal <= 0;
+  const isUnregistered =
+    currentItem.extractedData?.selectedClient &&
+    !currentItem.extractedData.selectedClient.isPreRegistered;
+  const isMissingValue =
+    !currentItem.extractedData?.valorTotal || currentItem.extractedData.valorTotal <= 0;
 
   const candidates: CandidateClient[] = currentItem.extractedData?.candidateClients || [];
 
@@ -125,100 +115,98 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto text-slate-900 dark:text-slate-100">
+    <div className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto text-zinc-900 dark:text-zinc-100">
       <div
         id="modal-review-stepper"
-        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-[#16181D] rounded-xl shadow-2xl border border-[#E6E6E1] dark:border-[#262930] w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]"
       >
-        {/* Header with progress stepper */}
-        <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-amber-50/50 dark:bg-amber-950/30">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center">
-              <AlertTriangle className="w-5 h-5" />
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-[#E6E6E1] dark:border-[#262930] flex items-center justify-between bg-[#FAF9F7] dark:bg-[#111317]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Modo de Revisão de Notas</h2>
-                <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-amber-200 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200">
+                <h2 className="text-sm font-semibold">Revisão de Nota Fiscal</h2>
+                <span className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 tabular-nums">
                   {currentIndex + 1} de {pendingItems.length}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate max-w-sm">
+              <p className="text-[11px] text-zinc-500 font-mono truncate">
                 {currentItem.originalFileName}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex items-center gap-2 shrink-0">
             <button
               id="btn-review-view-pdf"
               type="button"
               onClick={() => setIsPreviewOpen(true)}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-              title="Visualizar PDF original no Supabase Storage"
+              className="px-2.5 py-1.5 rounded-lg border border-[#E6E6E1] dark:border-[#262930] bg-white dark:bg-[#16181D] hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
-              <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Eye className="w-3.5 h-3.5" />
               <span>Ver PDF</span>
             </button>
             <button
               id="btn-close-review"
               onClick={onClose}
-              className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Body content */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-5">
-          {/* Situation Banner */}
+        {/* Body */}
+        <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {isNeedsOcr ? (
-            <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 text-xs flex items-start gap-3">
-              <FileQuestion className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/70 text-rose-900 dark:text-rose-200 text-xs flex items-start gap-2.5">
+              <FileQuestion className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <strong className="font-bold block text-sm">Documento sem texto pesquisável (Necessita OCR)</strong>
-                <p className="mt-0.5 text-rose-800 dark:text-rose-300">
-                  Este PDF foi escaneado como imagem e não contém texto vetorial. Preencha os dados abaixo manualmente para incluir esta nota na organização.
+                <strong className="font-semibold block">Documento sem texto pesquisável</strong>
+                <p className="mt-0.5 opacity-90">
+                  Este PDF foi digitalizado como imagem. Preencha os dados manualmente para organizar.
                 </p>
               </div>
             </div>
           ) : isAmbiguous ? (
-            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <strong className="font-bold block text-sm">Cliente Não Identificado com Certeza</strong>
-                <p className="mt-0.5 text-amber-800 dark:text-amber-300">
-                  O sistema encontrou múltiplos CNPJs ou ambiguidade entre Prestador e Tomador. Selecione o candidato correto ou digite o nome do cliente.
+                <strong className="font-semibold block">Cliente não identificado com certeza</strong>
+                <p className="mt-0.5 opacity-90">
+                  Selecione um candidato abaixo ou informe o nome e CNPJ corretos.
                 </p>
               </div>
             </div>
-          ) : isMissingValue && !isAmbiguous ? (
-            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          ) : isMissingValue ? (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <strong className="font-bold block text-sm">Valor da Nota Não Identificado Automaticamente</strong>
-                <p className="mt-0.5 text-amber-800 dark:text-amber-300">
-                  Não conseguimos ler o valor total neste layout de PDF. Clique em &quot;Ver PDF&quot; acima para conferir e preencha o campo Valor (R$) abaixo.
+                <strong className="font-semibold block">Valor não lido automaticamente</strong>
+                <p className="mt-0.5 opacity-90">
+                  Consulte o botão &quot;Ver PDF&quot; acima e informe o valor total da nota.
                 </p>
               </div>
             </div>
           ) : isUnregistered ? (
-            <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 text-xs flex items-start gap-3">
-              <Sparkles className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/60 border border-[#E6E6E1] dark:border-[#262930] text-zinc-800 dark:text-zinc-200 text-xs flex items-start gap-2.5">
+              <Info className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <strong className="font-bold block text-sm">Nova Empresa Identificada</strong>
-                <p className="mt-0.5 text-blue-800 dark:text-blue-300">
-                  Identificamos o tomador da nota. Você pode ajustar o nome padrão que será utilizado e salvá-lo no cadastro permanente.
+                <strong className="font-semibold block">Nova empresa identificada</strong>
+                <p className="mt-0.5 text-zinc-600 dark:text-zinc-400">
+                  Confirme o nome padrão da pasta e salve no cadastro permanente de clientes.
                 </p>
               </div>
             </div>
           ) : null}
 
-          {/* Candidate selection if multiple */}
           {candidates.length > 0 && (
             <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-                Possíveis Candidatos Encontrados no PDF:
+              <label className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider block">
+                Candidatos encontrados no PDF
               </label>
               <div className="grid grid-cols-1 gap-2">
                 {candidates.map((cand, idx) => {
@@ -228,23 +216,22 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                       type="button"
                       key={idx}
                       onClick={() => handleSelectCandidate(cand)}
-                      className={`text-left p-3 rounded-xl border text-xs transition-all flex items-center justify-between cursor-pointer ${
+                      className={`text-left p-3 rounded-lg border text-xs transition-colors flex items-center justify-between cursor-pointer ${
                         isSelected
-                          ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/50 shadow-xs ring-1 ring-blue-500'
-                          : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-100/70 dark:bg-zinc-800/70'
+                          : 'border-[#E6E6E1] dark:border-[#262930] bg-[#FAF9F7] dark:bg-[#111317] hover:bg-zinc-100 dark:hover:bg-zinc-800'
                       }`}
                     >
-                      <div className="space-y-1">
+                      <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900 dark:text-slate-100">{cand.name}</span>
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                          <span className="font-semibold">{cand.name}</span>
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-200 dark:bg-zinc-700">
                             {cand.role}
                           </span>
                         </div>
-                        <div className="text-slate-500 dark:text-slate-400 font-mono text-[11px]">{cand.cnpj}</div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 italic">{cand.reason}</div>
+                        <div className="text-zinc-500 font-mono text-[11px]">{cand.cnpj}</div>
                       </div>
-                      {isSelected && <Check className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" />}
+                      {isSelected && <Check className="w-4 h-4 shrink-0" />}
                     </button>
                   );
                 })}
@@ -252,11 +239,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
             </div>
           )}
 
-          {/* Edit form */}
-          <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="space-y-3.5 pt-2 border-t border-[#E6E6E1] dark:border-[#262930]">
             <div>
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                Nome que será utilizado para organização e pastas:
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1">
+                Nome do cliente (para pastas e arquivos)
               </label>
               <input
                 id="input-review-client-name"
@@ -264,13 +250,13 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
                 placeholder="Ex: ACME LOGISTICA"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 rounded-lg border border-[#E6E6E1] dark:border-[#262930] text-xs font-semibold bg-[#F7F7F5] dark:bg-[#111317] focus:outline-hidden"
               />
             </div>
 
             <div>
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                CNPJ da Empresa / Tomador:
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1">
+                CNPJ do Tomador
               </label>
               <input
                 id="input-review-cnpj"
@@ -278,34 +264,41 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 value={selectedCnpj}
                 onChange={(e) => setSelectedCnpj(e.target.value)}
                 placeholder="00.000.000/0000-00"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono focus:outline-hidden focus:ring-2 focus:ring-blue-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 rounded-lg border border-[#E6E6E1] dark:border-[#262930] text-xs font-mono bg-[#F7F7F5] dark:bg-[#111317] focus:outline-hidden"
               />
             </div>
 
-            {/* Campos fiscais sempre disponíveis para conferência e correção */}
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">Número NF</label>
+                <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
+                  Número NF
+                </label>
                 <input
                   type="text"
                   value={manualNumber}
                   onChange={(e) => setManualNumber(e.target.value)}
                   placeholder="1234"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E6E6E1] dark:border-[#262930] text-xs font-mono bg-[#F7F7F5] dark:bg-[#111317]"
                 />
               </div>
               <div>
-                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">Data Emissão</label>
+                <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
+                  Emissão
+                </label>
                 <input
                   type="text"
                   value={manualDate}
                   onChange={(e) => setManualDate(e.target.value)}
                   placeholder="18/09/2026"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E6E6E1] dark:border-[#262930] text-xs font-mono bg-[#F7F7F5] dark:bg-[#111317]"
                 />
               </div>
               <div>
-                <label className={`text-[11px] font-bold block mb-1 ${isMissingValue ? 'text-amber-700 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'}`}>
+                <label
+                  className={`text-[11px] font-medium block mb-1 ${
+                    isMissingValue ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400'
+                  }`}
+                >
                   Valor (R$) {isMissingValue ? '*' : ''}
                 </label>
                 <input
@@ -313,40 +306,44 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   value={manualValue}
                   onChange={(e) => setManualValue(e.target.value)}
                   placeholder="1.500,00"
-                  className={`w-full px-3 py-2 rounded-lg border text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 ${
+                  className={`w-full px-3 py-2 rounded-lg border text-xs font-mono bg-[#F7F7F5] dark:bg-[#111317] ${
                     isMissingValue
-                      ? 'border-amber-400 dark:border-amber-600 ring-2 ring-amber-400/25 focus:outline-hidden focus:ring-amber-500'
-                      : 'border-slate-300 dark:border-slate-700'
+                      ? 'border-amber-500'
+                      : 'border-[#E6E6E1] dark:border-[#262930]'
                   }`}
                 />
               </div>
             </div>
 
-            {/* Checkbox to add to permanent database */}
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex items-start gap-3">
+            <label
+              htmlFor="check-register-client"
+              className="p-3 rounded-lg bg-[#FAF9F7] dark:bg-[#111317] border border-[#E6E6E1] dark:border-[#262930] flex items-start gap-2.5 text-xs cursor-pointer"
+            >
               <input
                 type="checkbox"
                 id="check-register-client"
                 checked={registerNewClient}
                 onChange={(e) => setRegisterNewClient(e.target.checked)}
-                className="mt-1 w-4 h-4 text-blue-600 rounded border-slate-300 dark:border-slate-700 focus:ring-blue-500 cursor-pointer"
+                className="mt-0.5 rounded border-zinc-300 dark:border-zinc-700 cursor-pointer"
               />
-              <label htmlFor="check-register-client" className="text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                <span className="font-bold text-slate-900 dark:text-slate-100 block">Salvar no Cadastro Permanente de Clientes</span>
-                Depois de cadastrado, sempre que este CNPJ aparecer novamente em futuras notas, o sistema utilizará este nome automaticamente.
-              </label>
-            </div>
+              <span>
+                <strong className="font-semibold block">Salvar no cadastro de clientes</strong>
+                <span className="text-[11px] text-zinc-500">
+                  Nas próximas notas deste CNPJ, este nome será aplicado automaticamente.
+                </span>
+              </span>
+            </label>
           </div>
         </div>
 
-        {/* Footer Navigation */}
-        <div className="p-4 px-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        {/* Footer */}
+        <div className="px-5 py-3.5 border-t border-[#E6E6E1] dark:border-[#262930] bg-[#FAF9F7] dark:bg-[#111317] flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               disabled={currentIndex === 0}
               onClick={() => setCurrentIndex((prev) => prev - 1)}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg border border-[#E6E6E1] dark:border-[#262930] text-zinc-600 dark:text-zinc-300 disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -354,38 +351,34 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               type="button"
               disabled={currentIndex === pendingItems.length - 1}
               onClick={() => setCurrentIndex((prev) => prev + 1)}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg border border-[#E6E6E1] dark:border-[#262930] text-zinc-600 dark:text-zinc-300 disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 cursor-pointer"
             >
-              Pular / Fechar
+              Fechar
             </button>
             <button
               id="btn-confirm-review-item"
               type="button"
               onClick={handleApply}
-              className="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-950 cursor-pointer"
             >
-              {currentIndex < pendingItems.length - 1 ? 'Confirmar e Próximo' : 'Confirmar e Concluir'}
+              {currentIndex < pendingItems.length - 1 ? 'Confirmar e próxima' : 'Confirmar e concluir'}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Visualizador de PDF Original no Vercel Blob */}
       {isPreviewOpen && (
-        <PdfViewerModal
-          item={currentItem}
-          onClose={() => setIsPreviewOpen(false)}
-        />
+        <PdfViewerModal item={currentItem} onClose={() => setIsPreviewOpen(false)} />
       )}
     </div>
   );
